@@ -1,81 +1,82 @@
-# Coordinator planning API (foundation)
+# Durable Coordinator API
 
-This branch adds durable plans and dependency-aware subtask tracking. It is deliberately **not an AI planner or execution engine yet**: plans are supplied by a future planner/provider adapter, and step transitions are currently explicit API operations.
+This branch adds a persistent orchestration foundation to the local FastAPI + SQLite service. Plans are still supplied explicitly; no model provider is called and no specialist is launched automatically.
 
-## Create a task
+## Plan and dependency graph
 
-\`\`\`bash
-curl -X POST http://127.0.0.1:8000/api/tasks \
+Create a task with `POST /api/tasks`, then submit one plan with `POST /api/tasks/{task_id}/plan`. Each step has a unique key, specialist role, description, and dependency list. The API rejects duplicate keys, unknown/self/duplicate dependencies, and cycles.
+
+Read a plan with `GET /api/tasks/{task_id}/steps`. Ready steps are available through `GET /api/tasks/{task_id}/ready-steps`. A step is ready only when every prerequisite is completed.
+
+## Durable execution primitives
+
+The scheduler claims one ready step atomically:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/tasks/TASK_ID/claim-next
+```
+
+A claim persists the attempt count and an idempotency key. A specialist adapter must pass that key to any provider or external service that supports idempotency. On process restart, interrupted `running` steps are requeued with the same key and attempt number. This supports safe replay only when the downstream service honors the key; it does not provide magical exactly-once execution for arbitrary side effects.
+
+Complete a claimed step:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/steps/STEP_ID/complete \
   -H 'Content-Type: application/json' \
-  -d '{"title":"Build a Minecraft Realm player tracker"}'
-\`\`\`
+  -d '{"output":{"summary":"Research complete"},"require_review":false}'
+```
 
-Copy the returned task \`id\`.
+Set `require_review` to true to persist the output and move the step to `reviewing`. Submit a review decision:
 
-## Save a plan
-
-\`\`\`bash
-curl -X POST http://127.0.0.1:8000/api/tasks/TASK_ID/plan \
+```bash
+curl -X POST http://127.0.0.1:8000/api/steps/STEP_ID/review \
   -H 'Content-Type: application/json' \
-  -d '{
-    "summary": "Research, design, implement, and review a player tracker.",
-    "steps": [
-      {
-        "key": "research",
-        "title": "Research available Realm player data",
-        "role": "research",
-        "description": "Identify supported data sources and limitations.",
-        "depends_on": []
-      },
-      {
-        "key": "design",
-        "title": "Design the tracker",
-        "role": "development",
-        "description": "Define data model and dashboard integration.",
-        "depends_on": ["research"]
-      },
-      {
-        "key": "review",
-        "title": "Review feasibility and security",
-        "role": "review_security",
-        "description": "Check the design against platform and privacy constraints.",
-        "depends_on": ["design"]
-      }
-    ]
-  }'
-\`\`\`
+  -d '{"approved":false,"critique":"Please address the security concern"}'
+```
 
-Step keys must be unique. Dependencies must refer to steps in the same plan. Unknown dependencies, self-dependencies, duplicate dependencies, and dependency cycles are rejected. A task can receive only one plan in this initial version.
+A rejection requeues the step until its configured review-round cap is reached. An approval completes it. The default cap is two revision rounds.
 
-## Read a plan
+Report a failure:
 
-\`\`\`bash
-curl http://127.0.0.1:8000/api/tasks/TASK_ID/steps
-\`\`\`
-
-## Update a step
-
-The supported transitions are:
-
-- \`queued -> running\`
-- \`running -> reviewing\` or \`failed\`
-- \`reviewing -> completed\` or \`failed\`
-- \`failed -> queued\` (retry)
-
-A step can enter \`running\` only after all of its dependencies are \`completed\`.
-
-\`\`\`bash
-curl -X PATCH http://127.0.0.1:8000/api/steps/STEP_ID \
+```bash
+curl -X POST http://127.0.0.1:8000/api/steps/STEP_ID/fail \
   -H 'Content-Type: application/json' \
-  -d '{"status":"running"}'
-\`\`\`
+  -d '{"error":"Temporary provider error","retryable":true}'
+```
 
-The parent task status is recalculated from its steps. When every step is completed, the parent task becomes completed. This is bookkeeping only; it does not prove that an agent performed the work.
+Retryable failures return to `queued` until the persisted attempt cap is reached (default: three attempts). Non-retryable failures become `failed`.
 
-## Current boundaries
+## Human approval checkpoints
 
-- No model is called and no plan is generated automatically.
-- No agent is launched by changing a step status.
-- No shell, file, browser, email, calendar, or other external tool execution is enabled.
-- Approval records and execution workers are future milestones.
-- The local API remains loopback-only; do not expose it to a network.
+A running or queued step can request approval before a consequential action:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/steps/STEP_ID/request-approval \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"publish_change","details":{"target":"production"}}'
+```
+
+List pending requests with `GET /api/approvals`. Resolve one explicitly:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/approvals/APPROVAL_ID/resolve \
+  -H 'Content-Type: application/json' \
+  -d '{"approved":true,"note":"Approved by user"}'
+```
+
+Approval records and step state are persisted, so a pending approval survives a process restart. Approval resumes the step to `queued`; rejection marks it failed.
+
+## Audit history and recovery
+
+`GET /api/tasks/{task_id}/audit` returns coordinator events. The dedicated audit table is append-only and separate from the dashboard's clearable activity feed.
+
+At startup, steps left in `running` are requeued and recorded as recovered. The scheduler is exposed as an API primitive; there is not yet a background worker that continuously claims and executes steps.
+
+## State model and boundaries
+
+- Step states include `queued`, `running`, `reviewing`, `awaiting_approval`, `completed`, and `failed`.
+- Dependencies are enforced by the scheduler before a claim.
+- Attempts, review rounds, outputs, errors, and idempotency keys are stored in SQLite.
+- Provider adapters, automatic planning, automatic review-model calls, and arbitrary tool execution are not enabled.
+- No shell, file, browser, email, calendar, or external service action is performed by these endpoints.
+- The local API remains bound to `127.0.0.1`; do not expose it to a network without authentication and private-network controls.
