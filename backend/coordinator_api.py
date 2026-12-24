@@ -5,7 +5,7 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -25,7 +25,7 @@ class StepFailure(BaseModel):
 
 class ReviewDecision(BaseModel):
     approved: bool
-    critique: str | None = Field(default=None, max_length=4000)
+    critique: Optional[str] = Field(default=None, max_length=4000)
 
 
 class ApprovalRequest(BaseModel):
@@ -35,7 +35,7 @@ class ApprovalRequest(BaseModel):
 
 class ApprovalDecision(BaseModel):
     approved: bool
-    note: str | None = Field(default=None, max_length=4000)
+    note: Optional[str] = Field(default=None, max_length=4000)
 
 
 def build_router(db_path: Path) -> APIRouter:
