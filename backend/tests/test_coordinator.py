@@ -110,7 +110,6 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(final["status"], "failed")
 
     def test_approval_survives_reopen_and_resumes_step(self):
-        coordinator.claim_next_step(self.conn, "t1")
         approval = coordinator.request_approval(
             self.conn, "s1", "publish_change", {"target": "production"}
         )
