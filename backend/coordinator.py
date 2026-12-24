@@ -211,8 +211,8 @@ def request_approval(conn: sqlite3.Connection, step_id: str, action: str,
     row = conn.execute("SELECT * FROM task_steps WHERE id = ?", (step_id,)).fetchone()
     if row is None:
         raise ValueError("Step not found")
-    if row["status"] not in ("queued", "running", "reviewing"):
-        raise ValueError(f"Cannot request approval from step status {row['status']}")
+    if row["status"] != "queued":
+        raise ValueError(f"Approval must be requested before a step is claimed (current: {row['status']})")
     approval_id = str(uuid.uuid4())
     timestamp = utcnow()
     conn.execute("""
