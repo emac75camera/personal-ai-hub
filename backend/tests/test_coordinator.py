@@ -87,6 +87,7 @@ class CoordinatorTests(unittest.TestCase):
         self.conn = self.open_db()
         coordinator.initialize(self.conn)
         self.assertEqual(coordinator.recover_interrupted(self.conn), 1)
+        self.conn.commit()
         resumed = coordinator.claim_next_step(self.conn, "t1")
         self.assertEqual(resumed["attempts"], attempts)
         self.assertEqual(resumed["idempotency_key"], key)
