@@ -298,6 +298,9 @@ def create_task_plan(task_id: str, payload: PlanCreate) -> dict:
             (payload.summary.strip(), timestamp, task_id),
         )
         log(conn, f"Plan created for task: {task_id} ({len(payload.steps)} steps)")
+        coordinator.audit(conn, task_id, "plan_created", detail=json.dumps({
+            "summary": payload.summary.strip(), "step_count": len(payload.steps)
+        }))
     return get_task_steps(task_id)
 
 
@@ -382,6 +385,8 @@ def update_step(step_id: str, payload: StepUpdate) -> dict:
             (parent_status, done, timestamp, step["task_id"]),
         )
         log(conn, f"Step '{step['step_key']}' changed: {old_status} -> {new_status}")
+        coordinator.audit(conn, step["task_id"], "manual_step_transition", step_id,
+                          json.dumps({"from": old_status, "to": new_status}))
         updated = conn.execute("SELECT * FROM task_steps WHERE id = ?", (step_id,)).fetchone()
     return {
         "id": updated["id"], "task_id": updated["task_id"], "key": updated["step_key"],
