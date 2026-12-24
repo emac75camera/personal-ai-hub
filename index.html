@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101511">
+  <meta name="description" content="A local-first personal AI command center.">
+  <title>Personal AI Hub</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="Personal AI Hub home">
+        <span class="brand-mark">✳</span><span>PERSONAL AI HUB<small>YOUR PRIVATE WORKSPACE</small></span>
+      </a>
+      <div class="side-label">WORKSPACE</div>
+      <button class="nav-item active" data-view="overview"><span>◫</span> Overview</button>
+      <button class="nav-item" data-view="tasks"><span>☷</span> Tasks <span class="nav-count" id="task-count">0</span></button>
+      <button class="nav-item" data-view="agents"><span>◈</span> Agent roles</button>
+      <button class="nav-item" data-view="activity"><span>↗</span> Activity</button>
+      <div class="side-label integrations-label">SYSTEM</div>
+      <button class="nav-item" data-view="connections"><span>⌘</span> Connections</button>
+      <button class="nav-item" data-view="architecture"><span>⌗</span> Architecture</button>
+      <div class="sidebar-bottom">
+        <div class="local-indicator"><i></i><span><b>Browser storage</b><small>Local prototype mode</small></span></div>
+        <div class="version">PERSONAL AI HUB <span>v0.1.0</span></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><div class="eyebrow">PERSONAL COMMAND CENTER</div><div class="page-title" id="page-title">Overview</div></div>
+        <div class="top-actions"><span class="prototype-pill"><i></i> PROTOTYPE</span><div class="avatar">E</div></div>
+      </header>
+
+      <section class="view active" id="view-overview">
+        <div class="welcome">
+          <div><div class="eyebrow">YOUR SPACE. YOUR RULES.</div><h1>Good to have you here.</h1><p>Your personal AI system is taking shape. Start by giving the coordinator something to work on.</p></div>
+          <div class="orbit" aria-hidden="true"><div class="orbit-core">✳</div><span class="orbit-dot dot-a"></span><span class="orbit-dot dot-b"></span><span class="orbit-dot dot-c"></span></div>
+        </div>
+        <div class="stat-grid">
+          <article class="stat-card"><div class="stat-label">OPEN TASKS</div><div class="stat-value" id="open-stat">0</div><div class="stat-foot">Stored on this device</div></article>
+          <article class="stat-card"><div class="stat-label">AGENT ROLES</div><div class="stat-value">5</div><div class="stat-foot">Defined, not yet connected</div></article>
+          <article class="stat-card"><div class="stat-label">AI PROVIDERS</div><div class="stat-value">0</div><div class="stat-foot">No external connections</div></article>
+          <article class="stat-card"><div class="stat-label">COORDINATOR</div><div class="stat-value status-text">Offline</div><div class="stat-foot">Awaiting local service</div></article>
+        </div>
+        <div class="section-heading"><div><div class="eyebrow">GET THINGS MOVING</div><h2>New task</h2></div><span class="subtle">Saved locally in this browser</span></div>
+        <form class="task-composer" id="task-form"><div class="composer-icon">✳</div><input id="task-input" type="text" maxlength="180" placeholder="What would you like your AI team to work on?" autocomplete="off" required><button type="submit">Add task <span>↗</span></button></form>
+        <div class="content-grid">
+          <section class="panel"><div class="panel-head"><div><div class="eyebrow">YOUR QUEUE</div><h2>Recent tasks</h2></div><button class="text-button" data-view="tasks">View all ↗</button></div><div id="recent-tasks" class="task-list empty-state">No tasks yet. Add one above to get started.</div></section>
+          <section class="panel"><div class="panel-head"><div><div class="eyebrow">SYSTEM STATUS</div><h2>At a glance</h2></div><span class="status-dot"></span></div><div class="system-row"><span>Local coordinator</span><b class="muted">Not connected</b></div><div class="system-row"><span>Persistent memory</span><b class="good">Browser storage</b></div><div class="system-row"><span>External providers</span><b class="muted">Not configured</b></div><div class="system-row"><span>Approval controls</span><b class="good">Planned</b></div></section>
+        </div>
+        <div class="notice"><span>ⓘ</span><p><b>Prototype transparency.</b> This version stores tasks on this device. It does not send prompts to ChatGPT, Gemini, Sones, or any other AI service yet.</p></div>
+      </section>
+
+      <section class="view" id="view-tasks"><div class="section-heading"><div><div class="eyebrow">WORK QUEUE</div><h1>Tasks</h1><p class="section-desc">Capture work for the future coordinator. Your list stays in this browser.</p></div></div><form class="task-composer" id="task-form-secondary"><div class="composer-icon">✳</div><input id="task-input-secondary" type="text" maxlength="180" placeholder="Add a task..." autocomplete="off" required><button type="submit">Add task <span>↗</span></button></form><div class="panel"><div class="panel-head"><h2>All tasks</h2><span class="subtle" id="task-total">0 tasks</span></div><div id="all-tasks" class="task-list empty-state">No tasks yet.</div></div></section>
+
+      <section class="view" id="view-agents"><div class="eyebrow">SPECIALIST WORKFLOWS</div><h1>Agent roles</h1><p class="section-desc">These are responsibilities the coordinator can assign. They do not require five separate models running at once.</p><div class="agent-grid">
+        <article class="agent-card"><div class="agent-icon">✳</div><div class="agent-name">Coordinator</div><span class="role-tag primary">SYSTEM OWNER</span><p>Breaks down requests, assigns work, tracks progress, checks results, and presents the final answer.</p><div class="agent-state">○ Not implemented</div></article>
+        <article class="agent-card"><div class="agent-icon">⌕</div><div class="agent-name">Research</div><span class="role-tag">SPECIALIST</span><p>Finds sources, compares information, and returns evidence with uncertainty clearly stated.</p><div class="agent-state">○ Role defined</div></article>
+        <article class="agent-card"><div class="agent-icon">⌘</div><div class="agent-name">Development</div><span class="role-tag">SPECIALIST</span><p>Plans and writes code in a controlled workspace, then runs tests and reports changes.</p><div class="agent-state">○ Role defined</div></article>
+        <article class="agent-card"><div class="agent-icon">◉</div><div class="agent-name">Review & security</div><span class="role-tag">GATEKEEPER</span><p>Checks correctness, risks, permissions, and whether a proposed action needs approval.</p><div class="agent-state">○ Role defined</div></article>
+        <article class="agent-card"><div class="agent-icon">▦</div><div class="agent-name">Dashboard</div><span class="role-tag">SPECIALIST</span><p>Builds interface components, widgets, and visual summaries for the personal workspace.</p><div class="agent-state">○ Role defined</div></article>
+      </div></section>
+
+      <section class="view" id="view-activity"><div class="eyebrow">AUDIT TRAIL</div><h1>Activity</h1><p class="section-desc">A record of actions performed by this browser prototype.</p><div class="panel"><div class="panel-head"><h2>Recent activity</h2><button class="text-button" id="clear-activity">Clear log</button></div><div id="activity-list" class="activity-list"></div></div></section>
+
+      <section class="view" id="view-connections"><div class="eyebrow">PROVIDER ADAPTERS</div><h1>Connections</h1><p class="section-desc">External models will be optional specialists. The coordinator remains responsible for memory, permissions, and final review.</p><div class="connection-list">
+        <article class="connection-card"><div class="provider-logo">O</div><div class="connection-info"><b>OpenAI</b><small>Potential provider for reasoning and coding tasks.</small></div><span class="connection-status">NOT CONNECTED</span></article>
+        <article class="connection-card"><div class="provider-logo gemini">✦</div><div class="connection-info"><b>Google Gemini</b><small>Potential provider for research and multimodal tasks.</small></div><span class="connection-status">NOT CONNECTED</span></article>
+        <article class="connection-card"><div class="provider-logo sones">S</div><div class="connection-info"><b>Sones</b><small>Integration method to be verified. No API assumed.</small></div><span class="connection-status">NOT CONNECTED</span></article>
+      </div><div class="notice"><span>⌑</span><p>Provider credentials must stay in a protected local backend, never in frontend JavaScript or committed repository files. Consumer subscriptions do not automatically provide API access.</p></div></section>
+
+      <section class="view" id="view-architecture"><div class="eyebrow">SYSTEM BLUEPRINT</div><h1>Architecture</h1><p class="section-desc">A local-first coordinator with specialist capabilities provided by local tools and approved external services.</p><div class="architecture"><div class="arch-node head-node"><span>✳</span><div><b>Local coordinator</b><small>Planning · Memory · Permissions · Review</small></div><em>CORE</em></div><div class="arch-lines"><i></i><i></i><i></i></div><div class="arch-grid"><div class="arch-node"><b>Local tools</b><small>Files · Tasks · Device</small></div><div class="arch-node"><b>AI providers</b><small>OpenAI · Gemini · Sones*</small></div><div class="arch-node"><b>Specialist roles</b><small>Research · Code · Review</small></div></div><p class="arch-foot">* Subject to a supported, legitimate integration method.</p></div><div class="panel principles"><h2>Non-negotiable boundaries</h2><ul><li>Agents cannot grant themselves new permissions.</li><li>External models receive only the context needed for their assignment.</li><li>Sending messages, purchases, publishing, and consequential changes require approval.</li><li>Code execution must be sandboxed and resource-limited.</li><li>Local memory and task history remain available without internet access.</li></ul></div></section>
+      <footer>PERSONAL AI HUB <span>Built local-first. Designed to grow carefully.</span></footer>
+    </main>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>
