@@ -4,7 +4,7 @@ This branch adds a persistent orchestration foundation to the local FastAPI + SQ
 
 ## Plan and dependency graph
 
-Create a task with `POST /api/tasks`, then submit one plan with `POST /api/tasks/{task_id}/plan`. Each step has a unique key, specialist role, description, and dependency list. The API rejects duplicate keys, unknown/self/duplicate dependencies, and cycles.
+Create a task with `POST /api/tasks`, then submit one plan with `POST /api/tasks/{task_id}/plan`. Each step has a unique key, specialist role, description, and dependency list. Optional `max_attempts` (1–5, default 3) and `max_review_rounds` (0–3, default 2) fields set per-step limits. The API rejects duplicate keys, unknown/self/duplicate dependencies, and cycles.
 
 Read a plan with `GET /api/tasks/{task_id}/steps`. Ready steps are available through `GET /api/tasks/{task_id}/ready-steps`. A step is ready only when every prerequisite is completed.
 
