@@ -13,6 +13,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from backend import coordinator
+from backend.coordinator_api import build_router
+
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.getenv("AI_HUB_DATA_DIR", ROOT / "data")).expanduser()
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -99,6 +102,14 @@ def initialize() -> None:
 @app.on_event("startup")
 def startup() -> None:
     initialize()
+    with connect() as conn:
+        coordinator.initialize(conn)
+        recovered = coordinator.recover_interrupted(conn)
+        if recovered:
+            log(conn, f"Recovered {recovered} interrupted coordinator step(s).")
+
+
+app.include_router(build_router(DB_PATH))
 
 
 def log(conn: sqlite3.Connection, message: str) -> None:
