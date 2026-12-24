@@ -232,7 +232,12 @@ def dashboard() -> FileResponse:
     return FileResponse(ROOT / "index.html")
 
 
-for asset in ("styles.css", "app.js", "manifest.webmanifest", "sw.js", "icon.svg"):
-    asset_path = ROOT / asset
-    if asset_path.exists():
-        app.mount("/" + asset, StaticFiles(directory=str(ROOT)), name=asset.replace(".", "-"))
+@app.get("/{asset_name}", include_in_schema=False)
+def static_asset(asset_name: str) -> FileResponse:
+    allowed = {"styles.css", "app.js", "manifest.webmanifest", "sw.js", "icon.svg"}
+    if asset_name not in allowed:
+        raise HTTPException(status_code=404, detail="Not found.")
+    path = ROOT / asset_name
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Not found.")
+    return FileResponse(path)
