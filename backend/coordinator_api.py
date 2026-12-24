@@ -13,6 +13,31 @@ from pydantic import BaseModel, Field
 from backend import coordinator
 
 
+class StepOutput(BaseModel):
+    output: dict[str, Any] = Field(default_factory=dict)
+    require_review: bool = False
+
+
+class StepFailure(BaseModel):
+    error: str = Field(min_length=1, max_length=4000)
+    retryable: bool = True
+
+
+class ReviewDecision(BaseModel):
+    approved: bool
+    critique: str | None = Field(default=None, max_length=4000)
+
+
+class ApprovalRequest(BaseModel):
+    action: str = Field(min_length=1, max_length=120)
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class ApprovalDecision(BaseModel):
+    approved: bool
+    note: str | None = Field(default=None, max_length=4000)
+
+
 def build_router(db_path: Path) -> APIRouter:
     router = APIRouter(prefix="/api", tags=["coordinator"])
 
@@ -30,26 +55,6 @@ def build_router(db_path: Path) -> APIRouter:
             raise
         finally:
             conn.close()
-
-    class StepOutput(BaseModel):
-        output: dict[str, Any] = Field(default_factory=dict)
-        require_review: bool = False
-
-    class StepFailure(BaseModel):
-        error: str = Field(min_length=1, max_length=4000)
-        retryable: bool = True
-
-    class ReviewDecision(BaseModel):
-        approved: bool
-        critique: str | None = Field(default=None, max_length=4000)
-
-    class ApprovalRequest(BaseModel):
-        action: str = Field(min_length=1, max_length=120)
-        details: dict[str, Any] = Field(default_factory=dict)
-
-    class ApprovalDecision(BaseModel):
-        approved: bool
-        note: str | None = Field(default=None, max_length=4000)
 
     @router.get("/tasks/{task_id}/ready-steps")
     def list_ready_steps(task_id: str):
