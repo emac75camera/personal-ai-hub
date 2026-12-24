@@ -24,7 +24,7 @@
       <button class="nav-item" data-view="connections"><span>⌘</span> Connections</button>
       <button class="nav-item" data-view="architecture"><span>⌗</span> Architecture</button>
       <div class="sidebar-bottom">
-        <div class="local-indicator"><i></i><span><b>Browser storage</b><small>Local prototype mode</small></span></div>
+        <div class="local-indicator"><i></i><span><b>Local coordinator</b><small>Checking connection</small></span></div>
         <div class="version">PERSONAL AI HUB <span>v0.1.0</span></div>
       </div>
     </aside>
@@ -46,16 +46,16 @@
           <article class="stat-card"><div class="stat-label">AI PROVIDERS</div><div class="stat-value">0</div><div class="stat-foot">No external connections</div></article>
           <article class="stat-card"><div class="stat-label">COORDINATOR</div><div class="stat-value status-text">Offline</div><div class="stat-foot">Awaiting local service</div></article>
         </div>
-        <div class="section-heading"><div><div class="eyebrow">GET THINGS MOVING</div><h2>New task</h2></div><span class="subtle">Saved locally in this browser</span></div>
+        <div class="section-heading"><div><div class="eyebrow">GET THINGS MOVING</div><h2>New task</h2></div><span class="subtle">Saved to the local coordinator</span></div>
         <form class="task-composer" id="task-form"><div class="composer-icon">✳</div><input id="task-input" type="text" maxlength="180" placeholder="What would you like your AI team to work on?" autocomplete="off" required><button type="submit">Add task <span>↗</span></button></form>
         <div class="content-grid">
           <section class="panel"><div class="panel-head"><div><div class="eyebrow">YOUR QUEUE</div><h2>Recent tasks</h2></div><button class="text-button" data-view="tasks">View all ↗</button></div><div id="recent-tasks" class="task-list empty-state">No tasks yet. Add one above to get started.</div></section>
-          <section class="panel"><div class="panel-head"><div><div class="eyebrow">SYSTEM STATUS</div><h2>At a glance</h2></div><span class="status-dot"></span></div><div class="system-row"><span>Local coordinator</span><b class="muted">Not connected</b></div><div class="system-row"><span>Persistent memory</span><b class="good">Browser storage</b></div><div class="system-row"><span>External providers</span><b class="muted">Not configured</b></div><div class="system-row"><span>Approval controls</span><b class="good">Planned</b></div></section>
+          <section class="panel"><div class="panel-head"><div><div class="eyebrow">SYSTEM STATUS</div><h2>At a glance</h2></div><span class="status-dot"></span></div><div class="system-row"><span>Local coordinator</span><b class="muted" id="coordinator-status">Checking...</b></div><div class="system-row"><span>Persistent memory</span><b class="good" id="memory-status">Local SQLite</b></div><div class="system-row"><span>External providers</span><b class="muted">Not configured</b></div><div class="system-row"><span>Approval controls</span><b class="good">Planned</b></div></section>
         </div>
         <div class="notice"><span>ⓘ</span><p><b>Prototype transparency.</b> This version stores tasks on this device. It does not send prompts to ChatGPT, Gemini, Sones, or any other AI service yet.</p></div>
       </section>
 
-      <section class="view" id="view-tasks"><div class="section-heading"><div><div class="eyebrow">WORK QUEUE</div><h1>Tasks</h1><p class="section-desc">Capture work for the future coordinator. Your list stays in this browser.</p></div></div><form class="task-composer" id="task-form-secondary"><div class="composer-icon">✳</div><input id="task-input-secondary" type="text" maxlength="180" placeholder="Add a task..." autocomplete="off" required><button type="submit">Add task <span>↗</span></button></form><div class="panel"><div class="panel-head"><h2>All tasks</h2><span class="subtle" id="task-total">0 tasks</span></div><div id="all-tasks" class="task-list empty-state">No tasks yet.</div></div></section>
+      <section class="view" id="view-tasks"><div class="section-heading"><div><div class="eyebrow">WORK QUEUE</div><h1>Tasks</h1><p class="section-desc">Capture work for the coordinator. Tasks are stored in the local database when connected.</p></div></div><form class="task-composer" id="task-form-secondary"><div class="composer-icon">✳</div><input id="task-input-secondary" type="text" maxlength="180" placeholder="Add a task..." autocomplete="off" required><button type="submit">Add task <span>↗</span></button></form><div class="panel"><div class="panel-head"><h2>All tasks</h2><span class="subtle" id="task-total">0 tasks</span></div><div id="all-tasks" class="task-list empty-state">No tasks yet.</div></div></section>
 
       <section class="view" id="view-agents"><div class="eyebrow">SPECIALIST WORKFLOWS</div><h1>Agent roles</h1><p class="section-desc">These are responsibilities the coordinator can assign. They do not require five separate models running at once.</p><div class="agent-grid">
         <article class="agent-card"><div class="agent-icon">✳</div><div class="agent-name">Coordinator</div><span class="role-tag primary">SYSTEM OWNER</span><p>Breaks down requests, assigns work, tracks progress, checks results, and presents the final answer.</p><div class="agent-state">○ Not implemented</div></article>
