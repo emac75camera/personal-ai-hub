@@ -59,18 +59,22 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(claimed["step_key"], "research")
         self.assertIsNone(coordinator.claim_next_step(self.conn, "t1"))
         coordinator.complete_step(self.conn, "s1", {"facts": ["one"]})
+        self.conn.commit()
         ready = coordinator.ready_steps(self.conn, "t1")
         self.assertEqual([row["step_key"] for row in ready], ["build"])
         self.assertEqual(coordinator.claim_next_step(self.conn, "t1")["step_key"], "build")
 
     def test_retry_cap_is_persisted(self):
         self.conn.execute("UPDATE task_steps SET max_attempts=2 WHERE id='s1'")
+        self.conn.commit()
         first = coordinator.claim_next_step(self.conn, "t1")
         self.assertEqual(first["attempts"], 1)
         self.assertEqual(coordinator.fail_step(self.conn, "s1", "temporary")["status"], "queued")
+        self.conn.commit()
         second = coordinator.claim_next_step(self.conn, "t1")
         self.assertEqual(second["attempts"], 2)
         failed = coordinator.fail_step(self.conn, "s1", "still broken")
+        self.conn.commit()
         self.assertEqual(failed["status"], "failed")
         self.assertIsNone(coordinator.claim_next_step(self.conn, "t1"))
 
@@ -89,14 +93,19 @@ class CoordinatorTests(unittest.TestCase):
 
     def test_review_rejection_requeues_until_review_cap(self):
         self.conn.execute("UPDATE task_steps SET max_review_rounds=1 WHERE id='s1'")
+        self.conn.commit()
         coordinator.claim_next_step(self.conn, "t1")
         coordinator.complete_step(self.conn, "s1", {"draft": "v1"}, require_review=True)
+        self.conn.commit()
         rejected = coordinator.submit_review(self.conn, "s1", False, "unsafe output")
+        self.conn.commit()
         self.assertEqual(rejected["status"], "queued")
         self.assertEqual(rejected["review_round"], 1)
         coordinator.claim_next_step(self.conn, "t1")
         coordinator.complete_step(self.conn, "s1", {"draft": "v2"}, require_review=True)
+        self.conn.commit()
         final = coordinator.submit_review(self.conn, "s1", False, "still unsafe")
+        self.conn.commit()
         self.assertEqual(final["status"], "failed")
 
     def test_approval_survives_reopen_and_resumes_step(self):
@@ -104,6 +113,7 @@ class CoordinatorTests(unittest.TestCase):
         approval = coordinator.request_approval(
             self.conn, "s1", "publish_change", {"target": "production"}
         )
+        self.conn.commit()
         self.assertEqual(approval["status"], "pending")
         self.conn.close()
 
@@ -111,6 +121,7 @@ class CoordinatorTests(unittest.TestCase):
         coordinator.initialize(self.conn)
         resolved = coordinator.resolve_approval(self.conn, approval["id"], True, "approved")
         self.assertEqual(resolved["status"], "approved")
+        self.conn.commit()
         step = self.conn.execute("SELECT status FROM task_steps WHERE id='s1'").fetchone()
         self.assertEqual(step["status"], "queued")
         self.assertEqual(coordinator.claim_next_step(self.conn, "t1")["step_key"], "research")
