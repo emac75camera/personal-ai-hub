@@ -126,6 +126,12 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(step["status"], "queued")
         self.assertEqual(coordinator.claim_next_step(self.conn, "t1")["step_key"], "research")
 
+    def test_fastapi_coordinator_routes_register(self):
+        from backend.main import app
+        paths = {route.path for route in app.routes}
+        self.assertIn("/api/tasks/{task_id}/claim-next", paths)
+        self.assertIn("/api/approvals/{approval_id}/resolve", paths)
+
     def test_audit_is_append_only(self):
         coordinator.claim_next_step(self.conn, "t1")
         with self.assertRaises(sqlite3.IntegrityError):
