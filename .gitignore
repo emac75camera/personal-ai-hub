@@ -5,4 +5,13 @@
 .DS_Store
 node_modules/
 dist/
+.venv/
+__pycache__/
+*.py[cod]
 *.log
+
+# Local coordinator data
+data/
+*.db
+*.db-shm
+*.db-wal
