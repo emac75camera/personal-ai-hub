@@ -44,6 +44,13 @@
       pill.lastChild.textContent = apiOnline ? " COORDINATOR ONLINE" : " LOCAL MODE";
       pill.style.borderColor = apiOnline ? "#526b4c" : "#786b43";
     }
+    const coordinatorStatus = $("coordinator-status");
+    if (coordinatorStatus) {
+      coordinatorStatus.textContent = apiOnline ? "Connected" : "Unavailable";
+      coordinatorStatus.className = apiOnline ? "good" : "muted";
+    }
+    const memoryStatus = $("memory-status");
+    if (memoryStatus) memoryStatus.textContent = apiOnline ? "Local SQLite" : "Browser storage";
     const coordinatorStat = document.querySelector(".status-text");
     if (coordinatorStat) {
       coordinatorStat.textContent = apiOnline ? "Online" : "Offline";
