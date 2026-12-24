@@ -23,7 +23,7 @@ DB_PATH = DATA_DIR / "state.db"
 
 app = FastAPI(
     title="Personal AI Hub",
-    version="0.2.0",
+    version="0.3.0",
     description="Local-first coordinator API. Provider execution is intentionally not enabled yet.",
 )
 
@@ -166,12 +166,12 @@ def health() -> dict:
     return {
         "ok": True,
         "service": "personal-ai-hub",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "storage": "sqlite",
         "database": str(DB_PATH),
         "task_count": task_count,
         "internet_access": "available to backend process; no provider configured",
-        "execution": "intake-only",
+        "execution": "durable orchestration primitives; no provider configured",
     }
 
 
