@@ -1,0 +1,11 @@
+{
+  "name": "Personal AI Hub",
+  "short_name": "AI Hub",
+  "description": "A local-first personal AI command center.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101511",
+  "theme_color": "#101511",
+  "icons": []
+}
