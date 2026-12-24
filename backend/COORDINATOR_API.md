@@ -48,7 +48,7 @@ Retryable failures return to `queued` until the persisted attempt cap is reached
 
 ## Human approval checkpoints
 
-A running or queued step can request approval before a consequential action:
+A queued step can request approval before it is claimed, ensuring approval does not consume an execution attempt:
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/steps/STEP_ID/request-approval \
