@@ -1,38 +1,73 @@
 # Personal AI Hub
 
-A local-first personal AI dashboard. The first milestone is a responsive browser prototype that can be installed as a Progressive Web App (PWA).
+A local-first personal AI command center. The browser prototype now connects to a local Python coordinator and SQLite database.
 
 ## Current status
 
-**Prototype stage.** The dashboard, task list, agent-role display, activity log, and local persistence work in the browser. The coordinator and agent cards are currently illustrative: no AI model or external provider is connected yet.
+**Coordinator foundation (v0.2.0).** The dashboard can create, list, complete, and delete tasks through a local API. Tasks and activity are stored in SQLite on the host computer. If the API is unavailable, the dashboard falls back to browser storage.
 
-## Run locally
+Task intake is real, but AI planning/execution is not connected yet. The coordinator records new work as `awaiting_execution`; it does not claim that an AI agent has completed it. No provider API keys or model integrations are present.
 
-Because the app uses a service worker, serve the repository over HTTP rather than opening `index.html` directly.
+## Run locally (macOS)
+
+From the repository root:
 
 ```bash
-python3 -m http.server 8000
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements.txt
+uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Then open http://localhost:8000.
+Then open:
 
-## Design principles
+- Dashboard: http://localhost:8000
+- API health: http://localhost:8000/api/health
+- Interactive API docs: http://localhost:8000/docs
 
-- Local-first storage for personal tasks and preferences.
-- One coordinator owns planning, memory, permissions, and final review.
-- Specialist roles are workflows, not necessarily separate running models.
-- External AI providers are adapters, not trusted authorities.
-- No API keys are stored in the browser prototype.
-- External actions and consequential changes will require explicit approval.
+The FastAPI service serves the dashboard and API from the same origin, so the normal local setup does not need CORS configuration or a separate static web server.
+
+## Internet and device access
+
+The coordinator is hosted locally, but its process can make outbound HTTPS requests when provider adapters are added. Local hosting does not mean internet isolation.
+
+The first version binds to `127.0.0.1` intentionally. It is reachable only from the same computer because authentication and remote-device protections have not been implemented. Do not expose it on your Wi-Fi, router, or a public tunnel yet. Tablet/phone access will be added after authentication and private-network transport are in place.
+
+## Data location
+
+The SQLite database is created at `data/state.db` (with SQLite WAL files alongside it). It is excluded from Git. Set `AI_HUB_DATA_DIR` to choose another local data directory.
+
+## Architecture and boundaries
+
+- One local coordinator owns task state and future planning, memory, permissions, and review.
+- Specialist roles are workflows; they do not require separate models running simultaneously.
+- Provider integrations will use official APIs and keep credentials in the local backend.
+- External models receive only the context needed for their assignment.
+- Consequential external actions require approval.
+- Code execution will be sandboxed and resource-limited before it is enabled.
+
+## Current API
+
+- `GET /api/health`
+- `GET /api/tasks`
+- `POST /api/tasks`
+- `PATCH /api/tasks/{id}`
+- `DELETE /api/tasks/{id}`
+- `GET /api/activity`
+- `DELETE /api/activity`
+- `POST /api/memory`
+- `GET /api/memory/search?q=...`
+- `GET /api/artifacts`
 
 ## Roadmap
 
-1. Browser dashboard and local task persistence.
-2. Local coordinator service and structured task planner.
-3. Provider adapters for supported, official APIs.
-4. Permission system, audit log, and sandboxed tools.
-5. Android-friendly installation and device integration.
+1. Local coordinator API, SQLite persistence, and dashboard connection.
+2. Durable task state machine, resumable runs, and approval records.
+3. First official AI-provider adapter with cost and retry limits.
+4. Sandboxed tools, artifacts, and independent review.
+5. Secure private-network access for tablet and phone.
+6. Optional local model and additional provider adapters.
 
 ## Security
 
-Never commit API keys, passwords, tokens, or private personal data. A browser-only frontend must not hold provider secrets. Provider calls will be routed through a local backend once implemented.
+Never commit API keys, passwords, tokens, private personal data, or the live SQLite database. Provider secrets must never be placed in browser JavaScript. The current backend is loopback-only and is not yet safe for LAN or internet exposure.
