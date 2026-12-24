@@ -40,6 +40,7 @@ def initialize(conn: sqlite3.Connection) -> None:
         "output_json": "TEXT",
         "error": "TEXT",
         "approval_id": "TEXT",
+        "resume_same_attempt": "INTEGER NOT NULL DEFAULT 0",
     }
     for name, declaration in additions.items():
         if name not in columns:
@@ -68,7 +69,6 @@ def initialize(conn: sqlite3.Connection) -> None:
         event TEXT NOT NULL,
         detail TEXT,
         created_at TEXT NOT NULL,
-        FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS idx_coordinator_audit_task
         ON coordinator_audit(task_id, id);
@@ -114,12 +114,14 @@ def claim_next_step(conn: sqlite3.Connection, task_id: str) -> dict[str, Any] | 
     if row is None:
         conn.commit()
         return None
-    attempt = row["attempts"] + 1
-    key = f"{task_id}:{row['step_key']}:{attempt}"
+    resume_same = bool(row["resume_same_attempt"])
+    attempt = row["attempts"] if resume_same else row["attempts"] + 1
+    key = row["idempotency_key"] if resume_same else f"{task_id}:{row['step_key']}:{attempt}"
     timestamp = utcnow()
     conn.execute("""
         UPDATE task_steps
-        SET status = 'running', attempts = ?, idempotency_key = ?, error = NULL, updated_at = ?
+        SET status = 'running', attempts = ?, idempotency_key = ?,
+            resume_same_attempt = 0, error = NULL, updated_at = ?
         WHERE id = ? AND status = 'queued'
     """, (attempt, key, timestamp, row["id"]))
     audit(conn, task_id, "step_claimed", row["id"],
@@ -132,18 +134,19 @@ def claim_next_step(conn: sqlite3.Connection, task_id: str) -> dict[str, Any] | 
 
 
 def complete_step(conn: sqlite3.Connection, step_id: str,
-                  output: dict[str, Any]) -> dict[str, Any]:
+                  output: dict[str, Any], require_review: bool = False) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM task_steps WHERE id = ?", (step_id,)).fetchone()
     if row is None:
         raise ValueError("Step not found")
     if row["status"] != "running":
         raise ValueError(f"Only running steps can complete (current: {row['status']})")
     encoded = json.dumps(output, ensure_ascii=False)
+    next_status = "reviewing" if require_review else "completed"
     conn.execute("""
-        UPDATE task_steps SET status = 'completed', output_json = ?, error = NULL,
+        UPDATE task_steps SET status = ?, output_json = ?, error = NULL,
         updated_at = ? WHERE id = ?
-    """, (encoded, utcnow(), step_id))
-    audit(conn, row["task_id"], "step_completed", step_id, encoded[:4000])
+    """, (next_status, encoded, utcnow(), step_id))
+    audit(conn, row["task_id"], "step_submitted_for_review" if require_review else "step_completed", step_id, encoded[:4000])
     refresh_task_status(conn, row["task_id"])
     return dict(conn.execute("SELECT * FROM task_steps WHERE id = ?", (step_id,)).fetchone())
 
@@ -251,7 +254,7 @@ def recover_interrupted(conn: sqlite3.Connection) -> int:
     rows = conn.execute("SELECT id, task_id, step_key, idempotency_key FROM task_steps "
                         "WHERE status = 'running'").fetchall()
     for row in rows:
-        conn.execute("UPDATE task_steps SET status = 'queued', updated_at = ? WHERE id = ?",
+        conn.execute("UPDATE task_steps SET status = 'queued', resume_same_attempt = 1, updated_at = ? WHERE id = ?",
                      (utcnow(), row["id"]))
         audit(conn, row["task_id"], "recovered_interrupted_step", row["id"],
               row["idempotency_key"])
