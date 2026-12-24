@@ -32,7 +32,9 @@ The SQLite database is created at `data/state.db`. It is intentionally outside s
 - Task intake is recorded as `awaiting_execution`.
 - Completion checkboxes are manual status tracking, not proof that an AI agent completed the work.
 - Activity history is stored in SQLite.
-- A basic local searchable-memory endpoint and artifact-list endpoint are present.
+- A durable Coordinator foundation now stores dependency graphs, attempts, idempotency keys, step outputs, review rounds, approval checkpoints, and append-only audit events.
+- Startup recovery requeues interrupted steps and preserves their idempotency key for downstream deduplication.
+- The API exposes scheduler claim, completion, retry, review, approval, and audit endpoints. There is not yet a background worker or live provider adapter.
 - No model provider, arbitrary code execution, outbound task execution, or Sones integration is enabled yet.
 
 ## Network boundary
