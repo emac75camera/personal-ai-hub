@@ -68,7 +68,7 @@ def initialize(conn: sqlite3.Connection) -> None:
         step_id TEXT,
         event TEXT NOT NULL,
         detail TEXT,
-        created_at TEXT NOT NULL,
+        created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_coordinator_audit_task
         ON coordinator_audit(task_id, id);
