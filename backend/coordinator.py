@@ -99,7 +99,11 @@ def ready_steps(conn: sqlite3.Connection, task_id: str) -> list[dict[str, Any]]:
 
 def claim_next_step(conn: sqlite3.Connection, task_id: str) -> dict[str, Any] | None:
     """Atomically claim one ready step and persist its attempt/idempotency key."""
-    conn.execute("BEGIN IMMEDIATE")
+    owns_transaction = not conn.in_transaction
+    if owns_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    else:
+        conn.execute("SAVEPOINT coordinator_claim")
     row = conn.execute("""
         SELECT s.* FROM task_steps s
         WHERE s.task_id = ? AND s.status = 'queued'
@@ -112,7 +116,10 @@ def claim_next_step(conn: sqlite3.Connection, task_id: str) -> dict[str, Any] | 
         ORDER BY s.position, s.created_at LIMIT 1
     """, (task_id,)).fetchone()
     if row is None:
-        conn.commit()
+        if owns_transaction:
+            conn.commit()
+        else:
+            conn.execute("RELEASE SAVEPOINT coordinator_claim")
         return None
     resume_same = bool(row["resume_same_attempt"])
     attempt = row["attempts"] if resume_same else row["attempts"] + 1
@@ -128,7 +135,10 @@ def claim_next_step(conn: sqlite3.Connection, task_id: str) -> dict[str, Any] | 
           json.dumps({"attempt": attempt, "idempotency_key": key}))
     conn.execute("UPDATE tasks SET status = 'running', updated_at = ? WHERE id = ?",
                  (timestamp, task_id))
-    conn.commit()
+    if owns_transaction:
+        conn.commit()
+    else:
+        conn.execute("RELEASE SAVEPOINT coordinator_claim")
     claimed = conn.execute("SELECT * FROM task_steps WHERE id = ?", (row["id"],)).fetchone()
     return dict(claimed)
 
