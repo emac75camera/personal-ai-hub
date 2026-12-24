@@ -143,6 +143,8 @@ class PlanStepInput(BaseModel):
     role: str = Field(min_length=1, max_length=60)
     description: str = Field(default="", max_length=4000)
     depends_on: list[str] = Field(default_factory=list)
+    max_attempts: int = Field(default=3, ge=1, le=5)
+    max_review_rounds: int = Field(default=2, ge=0, le=3)
 
 
 class PlanCreate(BaseModel):
@@ -282,10 +284,12 @@ def create_task_plan(task_id: str, payload: PlanCreate) -> dict:
         for position, step in enumerate(payload.steps):
             conn.execute(
                 """INSERT INTO task_steps
-                   (id, task_id, step_key, title, role, description, status, position, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)""",
+                   (id, task_id, step_key, title, role, description, status, position,
+                 attempts, max_attempts, review_round, max_review_rounds, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, 0, ?, 0, ?, ?, ?)""",
                 (ids[step.key], task_id, step.key, step.title.strip(), step.role.strip(),
-                 step.description.strip(), position, timestamp, timestamp),
+                 step.description.strip(), position, step.max_attempts, step.max_review_rounds,
+                 timestamp, timestamp),
             )
         for step in payload.steps:
             for dependency in step.depends_on:
