@@ -33,6 +33,7 @@ def build_router(db_path: Path) -> APIRouter:
 
     class StepOutput(BaseModel):
         output: dict[str, Any] = Field(default_factory=dict)
+        require_review: bool = False
 
     class StepFailure(BaseModel):
         error: str = Field(min_length=1, max_length=4000)
@@ -72,7 +73,7 @@ def build_router(db_path: Path) -> APIRouter:
     def complete(step_id: str, payload: StepOutput):
         try:
             with connect() as conn:
-                return coordinator.complete_step(conn, step_id, payload.output)
+                return coordinator.complete_step(conn, step_id, payload.output, payload.require_review)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
 
