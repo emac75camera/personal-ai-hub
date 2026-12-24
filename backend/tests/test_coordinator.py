@@ -128,7 +128,7 @@ class CoordinatorTests(unittest.TestCase):
 
     def test_fastapi_coordinator_routes_register(self):
         from backend.main import app
-        paths = {route.path for route in app.routes}
+        paths = app.openapi()["paths"]
         self.assertIn("/api/tasks/{task_id}/claim-next", paths)
         self.assertIn("/api/approvals/{approval_id}/resolve", paths)
 
