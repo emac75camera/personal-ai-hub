@@ -6,6 +6,7 @@ export const QUOTA_LIMITS = Object.freeze({
   maxPromptChars: 4000,
   maxTaskChars: 8000,
   maxOutputTokens: 2048,
+  maxOutputChars: 65536,
 });
 
 export function utcDayKey(date = new Date()) {
@@ -28,6 +29,7 @@ export function buildQuotaStatus(row) {
     tokens_limit: QUOTA_LIMITS.dailyMaxTokens,
     max_prompt_chars: QUOTA_LIMITS.maxPromptChars,
     max_output_tokens: QUOTA_LIMITS.maxOutputTokens,
+    max_output_chars: QUOTA_LIMITS.maxOutputChars,
     remaining_runs: Math.max(0, QUOTA_LIMITS.dailyMaxRuns - runsUsed),
     remaining_tokens: Math.max(0, QUOTA_LIMITS.dailyMaxTokens - tokensUsed),
     exhausted:
