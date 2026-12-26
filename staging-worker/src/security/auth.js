@@ -71,7 +71,7 @@ export function verifySameOrigin(request) {
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return true;
   const targetOrigin = new URL(request.url).origin;
   const origin = request.headers.get("Origin");
-  if (origin) {
+  if (origin && origin !== "null") {
     return origin === targetOrigin;
   }
   const referer = request.headers.get("Referer");
@@ -82,7 +82,10 @@ export function verifySameOrigin(request) {
       return false;
     }
   }
-  // Reject state-changing requests with neither Origin nor Referer in browser context
+  // Some browsers suppress Referer on navigation POSTs; accept Fetch Metadata same-origin only.
+  const secFetchSite = request.headers.get("Sec-Fetch-Site");
+  if (secFetchSite === "same-origin") return true;
+  // Reject state-changing requests with neither Origin, Referer, nor Sec-Fetch-Site: same-origin
   return false;
 }
 
@@ -141,7 +144,9 @@ export async function verifyAuthenticatedSession(storage, request, nowMs = Date.
     await storage.deleteSession(tokenHash);
     return null;
   }
-  await storage.touchSession(tokenHash, nowMs);
+  if (!session.last_seen_at || nowMs - Number(session.last_seen_at) > 60000) {
+    try { await storage.touchSession(tokenHash, nowMs); } catch { /* avoid failing concurrent asset reads */ }
+  }
   return { tokenHash, session };
 }
 
@@ -150,7 +155,7 @@ export function securityHeaders(contentType = "application/json; charset=utf-8")
     "Content-Type": contentType,
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
-    "Referrer-Policy": "no-referrer",
+    "Referrer-Policy": "same-origin",
     "Cache-Control": "no-store",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   });
