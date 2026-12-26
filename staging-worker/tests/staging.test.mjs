@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { MemoryStorageAdapter } from "../src/adapters/storage/memory.js";
 import { tryCalculate } from "../src/core/calculator.js";
 import { QUOTA_LIMITS } from "../src/core/quota.js";
+import { isWidgetRequest, resolveExecutionRoute } from "../src/core/router.js";
 import { SANDBOX_ATTRIBUTE, STARTER_HOURGLASS_ID, validateWidgetHtml } from "../src/core/widgets.js";
 import { createAppHandler } from "../src/worker.js";
 
@@ -266,6 +267,118 @@ describe("Personal AI Hub staging security & core suite", () => {
 
     // Oversized widget rejected
     assert.equal(validateWidgetHtml("a".repeat(130 * 1024)).valid, false);
+  });
+
+
+  it("routes Coordinator tasks automatically across calculator, widget, and general paths while respecting explicit roles and quotas", async () => {
+    // Pure deterministic route decisions
+    assert.equal(isWidgetRequest("Build a study timer with Start/Pause/Reset buttons"), true);
+    assert.equal(isWidgetRequest("Make an interactive habit tracker widget"), true);
+    assert.equal(isWidgetRequest("What is a widget?"), false);
+    assert.equal(isWidgetRequest("Explain how HTTP caching works"), false);
+
+    assert.equal(resolveExecutionRoute({ role: "coordinator", prompt: "= 12 * 3 + 4" }).route, "calculator");
+    assert.equal(resolveExecutionRoute({ role: "coordinator", prompt: "Build a study timer with work and break lengths" }).route, "widget");
+    assert.equal(resolveExecutionRoute({ role: "coordinator", prompt: "Build a study timer with work and break lengths" }).autoRouted, true);
+    assert.equal(resolveExecutionRoute({ role: "coordinator", prompt: "What is a widget?" }).route, "text");
+    assert.equal(resolveExecutionRoute({ role: "widget", prompt: "Simple hello page" }).autoRouted, false);
+    assert.equal(resolveExecutionRoute({ role: "research", prompt: "Build a study timer comparison report" }).route, "text");
+    assert.equal(resolveExecutionRoute({ role: "research", prompt: "Build a study timer comparison report" }).effectiveRole, "research");
+
+    // End-to-end Coordinator run via HTTP API
+    const seenPrompts = [];
+    const provider = {
+      async status() {
+        return { configured: true, available: true, model: "fake-router-model", provider: "fake" };
+      },
+      async generate({ systemPrompt, userPrompt }) {
+        seenPrompts.push({ systemPrompt, userPrompt });
+        if (systemPrompt.toLowerCase().includes("widget") || systemPrompt.toLowerCase().includes("single self-contained html")) {
+          return {
+            text: "```html\n<!doctype html><html><body><button id=\"b\">0</button><script>let n=0;b.onclick=()=>b.textContent=++n;</script></body></html>\n```",
+            model: "fake-router-model",
+            provider: "fake",
+            inputTokens: 40,
+            outputTokens: 60,
+            latencyMs: 12,
+          };
+        }
+        return {
+          text: "A widget is a small self-contained interactive UI component.",
+          model: "fake-router-model",
+          provider: "fake",
+          inputTokens: 20,
+          outputTokens: 15,
+          latencyMs: 8,
+        };
+      },
+    };
+    const { handler } = makeTestApp({ provider });
+    const { cookiePair } = await loginCookie(handler);
+
+    // 1. Coordinator + calculator -> 0 AI calls, 0 quota
+    const cCalc = await handler(new Request(`${ORIGIN}/api/tasks`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Auto calc", role: "coordinator", prompt: "= 7 * 9" }),
+    }), {}, {});
+    const tCalc = await cCalc.json();
+    const rCalc = await handler(new Request(`${ORIGIN}/api/tasks/${tCalc.id}/run`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair },
+    }), {}, {});
+    const dCalc = await rCalc.json();
+    assert.equal(rCalc.status, 200);
+    assert.equal(dCalc.route.name, "calculator");
+    assert.equal(dCalc.task.result, "7 * 9 = 63");
+    assert.equal(seenPrompts.length, 0);
+    assert.equal(dCalc.quota.runs_used, 0);
+
+    // 2. Coordinator + widget prompt -> auto-routes to widget builder & saves artifact
+    const cWid = await handler(new Request(`${ORIGIN}/api/tasks`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Auto study timer", role: "coordinator", prompt: "Build a study timer with Start/Pause/Reset buttons and a single self-contained HTML file." }),
+    }), {}, {});
+    const tWid = await cWid.json();
+    const rWid = await handler(new Request(`${ORIGIN}/api/tasks/${tWid.id}/run`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair },
+    }), {}, {});
+    const dWid = await rWid.json();
+    assert.equal(rWid.status, 200);
+    assert.equal(dWid.route.name, "widget");
+    assert.equal(dWid.route.auto_routed, true);
+    assert.equal(dWid.route.effective_role, "widget");
+    assert.ok(dWid.artifact && dWid.artifact.kind === "widget_html");
+    assert.ok(dWid.task.note.includes("Routed by Coordinator"));
+    assert.equal(dWid.quota.runs_used, 1);
+
+    // 3. Coordinator + pure question mentioning widget -> stays general text (no artifact)
+    const cGen = await handler(new Request(`${ORIGIN}/api/tasks`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Question", role: "coordinator", prompt: "What is a widget?" }),
+    }), {}, {});
+    const tGen = await cGen.json();
+    const rGen = await handler(new Request(`${ORIGIN}/api/tasks/${tGen.id}/run`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair },
+    }), {}, {});
+    const dGen = await rGen.json();
+    assert.equal(rGen.status, 200);
+    assert.equal(dGen.route.name, "text");
+    assert.equal(dGen.route.auto_routed, false);
+    assert.equal(dGen.artifact, null);
+    assert.equal(dGen.quota.runs_used, 2);
+
+    // 4. Activity log records routing transparency
+    const actRes = await handler(new Request(`${ORIGIN}/api/activity`, {
+      headers: { Cookie: cookiePair },
+    }), {}, {});
+    const acts = await actRes.json();
+    const list = Array.isArray(acts) ? acts : acts.activity || [];
+    assert.ok(list.some((a) => a.kind === "routing" && a.message.includes("widget builder")));
   });
 
   it("stops cleanly at daily Free-tier quota with 429 and zero fallback calls", async () => {
