@@ -25,7 +25,7 @@
       <button class="nav-item" data-view="connections"><span>⌘</span> Connections</button>
       <button class="nav-item" data-view="architecture"><span>⌗</span> Architecture</button>
       <div class="sidebar-bottom">
-        <div class="local-indicator"><i></i><span><b>Local coordinator</b><small>Checking connection</small></span></div>
+        <div class="local-indicator"><i></i><span><b>Hosted coordinator</b><small>Checking Cloudflare D1</small></span></div>
         <div class="version">PERSONAL AI HUB <span>v0.5.0-staging</span></div>
       </div>
     </aside>
@@ -42,12 +42,12 @@
           <div class="orbit" aria-hidden="true"><div class="orbit-core">✳</div><span class="orbit-dot dot-a"></span><span class="orbit-dot dot-b"></span><span class="orbit-dot dot-c"></span></div>
         </div>
         <div class="stat-grid">
-          <article class="stat-card"><div class="stat-label">OPEN TASKS</div><div class="stat-value" id="open-stat">0</div><div class="stat-foot">Stored on this device</div></article>
+          <article class="stat-card"><div class="stat-label">OPEN TASKS</div><div class="stat-value" id="open-stat">0</div><div class="stat-foot">Stored in Cloudflare D1</div></article>
           <article class="stat-card"><div class="stat-label">AGENT ROLES</div><div class="stat-value">6</div><div class="stat-foot" id="roles-stat-foot">Prompt profiles</div></article>
           <article class="stat-card"><div class="stat-label">CLOUDFLARE AI</div><div class="stat-value status-text" id="provider-stat">Checking</div><div class="stat-foot" id="provider-stat-foot">Free tier · no fallback</div></article>
           <article class="stat-card"><div class="stat-label">COORDINATOR</div><div class="stat-value status-text">Offline</div><div class="stat-foot">Awaiting local service</div></article>
         </div>
-        <div class="section-heading"><div><div class="eyebrow">GET THINGS MOVING</div><h2>New task</h2></div><span class="subtle">Saved to the local coordinator · runs only when you click Run</span></div>
+        <div class="section-heading"><div><div class="eyebrow">GET THINGS MOVING</div><h2>New task</h2></div><span class="subtle">Saved to Cloudflare D1 · runs only when you click Run</span></div>
         <form class="task-composer multiline-composer" id="task-form">
           <div class="composer-main">
             <div class="composer-icon">✳</div>
@@ -72,7 +72,7 @@
           <section class="panel"><div class="panel-head"><div><div class="eyebrow">YOUR QUEUE</div><h2>Recent tasks</h2></div><button class="text-button" data-view="tasks">View all ↗</button></div><div id="recent-tasks" class="task-list empty-state">No tasks yet. Add one above to get started.</div></section>
           <section class="panel">
             <div class="panel-head"><div><div class="eyebrow">SYSTEM STATUS</div><h2>At a glance</h2></div><span class="status-dot"></span></div>
-            <div class="system-row"><span>Local coordinator</span><b class="muted" id="coordinator-status">Checking...</b></div>
+            <div class="system-row"><span>Hosted coordinator</span><b class="muted" id="coordinator-status">Checking...</b></div>
             <div class="system-row"><span>Persistent memory</span><b class="good" id="memory-status">Local Cloudflare D1</b></div>
             <div class="system-row"><span>Cloudflare Workers AI</span><b class="muted" id="ollama-glance-status">Checking...</b></div>
             <div class="system-row"><span>Active model</span><b class="muted" id="ollama-glance-model">None selected</b></div>
@@ -89,13 +89,13 @@
             <button type="submit" class="btn-primary">Calculate</button>
           </form>
           <div id="calc-result" class="calc-result" aria-live="polite"></div>
-          <p class="calc-note">Supports <code>+ - * / // % ^</code> and parentheses (max 200 chars, exact decimal math). Does <b>not</b> parse natural-language word problems—prefix a task with <code>=</code> or <code>calc:</code> to run it here instead of Ollama.</p>
+          <p class="calc-note">Supports <code>+ - * / // % ^</code> and parentheses (max 200 chars, exact decimal math). Does <b>not</b> parse natural-language word problems—prefix a task with <code>=</code> or <code>calc:</code> to run it here instead of Cloudflare Workers AI.</p>
         </section>
         <div class="notice"><span>ⓘ</span><p><b>Private staging · Cloudflare Workers AI Free tier.</b> Prompts you explicitly run are processed off-device by Cloudflare Workers AI (<code>@cf/qwen/qwen2.5-coder-32b-instruct</code>) with a conservative daily quota in D1 and <b>no paid fallback</b>. Exact arithmetic runs in-Worker (0 AI tokens).</p></div>
       </section>
 
       <section class="view" id="view-tasks">
-        <div class="section-heading"><div><div class="eyebrow">WORK QUEUE</div><h1>Tasks</h1><p class="section-desc">Capture work for the coordinator, then click <b>Run</b> to execute manually with your configured Ollama model. Outputs and errors persist in Cloudflare D1.</p></div></div>
+        <div class="section-heading"><div><div class="eyebrow">WORK QUEUE</div><h1>Tasks</h1><p class="section-desc">Capture work for the coordinator, then click <b>Run</b> to execute manually with Cloudflare Workers AI Free tier. Outputs and errors persist in Cloudflare D1.</p></div></div>
         <form class="task-composer multiline-composer" id="task-form-secondary">
           <div class="composer-main">
             <div class="composer-icon">✳</div>
@@ -199,14 +199,14 @@
       <section class="view" id="view-agents">
         <div class="eyebrow">SPECIALIST WORKFLOWS</div>
         <h1>Agent roles</h1>
-        <p class="section-desc">Each role selects a focused local system prompt for your Ollama model. None of these roles have shell access, live web browsing, or external action permissions.</p>
+        <p class="section-desc">Each role selects a focused system prompt for Cloudflare Workers AI Free tier. None of these roles have shell access, live web browsing, or external action permissions.</p>
         <div class="agent-grid">
-          <article class="agent-card"><div class="agent-icon">✳</div><div class="agent-name">Coordinator</div><span class="role-tag primary">DEFAULT ROLE</span><p>Breaks down requests into clear steps, surfaces missing context, and keeps answers structured and honest.</p><div class="agent-state" data-role-state>○ Checking Ollama</div></article>
-          <article class="agent-card"><div class="agent-icon">⌕</div><div class="agent-name">Research</div><span class="role-tag">PROMPT ROLE</span><p>Organizes known context, separates facts from assumptions, and lists what needs current-source verification.</p><div class="agent-state" data-role-state>○ Checking Ollama</div></article>
-          <article class="agent-card"><div class="agent-icon">⌘</div><div class="agent-name">Development</div><span class="role-tag">PROMPT ROLE</span><p>Plans changes, drafts focused code snippets, and suggests tests without touching your files or shell.</p><div class="agent-state" data-role-state>○ Checking Ollama</div></article>
-          <article class="agent-card"><div class="agent-icon">◉</div><div class="agent-name">Review &amp; security</div><span class="role-tag">PROMPT ROLE</span><p>Flags correctness issues, edge cases, privacy/security risks, and steps needing human approval.</p><div class="agent-state" data-role-state>○ Checking Ollama</div></article>
-          <article class="agent-card"><div class="agent-icon">▦</div><div class="agent-name">Dashboard</div><span class="role-tag">PROMPT ROLE</span><p>Suggests crisp UI copy, component layout, and summaries for your personal workspace.</p><div class="agent-state" data-role-state>○ Checking Ollama</div></article>
-          <article class="agent-card"><div class="agent-icon">◩</div><div class="agent-name">Widget builder</div><span class="role-tag primary">WIDGET ROLE</span><p>Asks your local model for one self-contained HTML/CSS/JS widget, validates it, and saves it for sandboxed preview.</p><div class="agent-state" data-role-state>○ Checking Ollama</div></article>
+          <article class="agent-card"><div class="agent-icon">✳</div><div class="agent-name">Coordinator</div><span class="role-tag primary">DEFAULT ROLE</span><p>Breaks down requests into clear steps, surfaces missing context, and keeps answers structured and honest.</p><div class="agent-state" data-role-state>○ Checking Workers AI</div></article>
+          <article class="agent-card"><div class="agent-icon">⌕</div><div class="agent-name">Research</div><span class="role-tag">PROMPT ROLE</span><p>Organizes known context, separates facts from assumptions, and lists what needs current-source verification.</p><div class="agent-state" data-role-state>○ Checking Workers AI</div></article>
+          <article class="agent-card"><div class="agent-icon">⌘</div><div class="agent-name">Development</div><span class="role-tag">PROMPT ROLE</span><p>Plans changes, drafts focused code snippets, and suggests tests without touching your files or shell.</p><div class="agent-state" data-role-state>○ Checking Workers AI</div></article>
+          <article class="agent-card"><div class="agent-icon">◉</div><div class="agent-name">Review &amp; security</div><span class="role-tag">PROMPT ROLE</span><p>Flags correctness issues, edge cases, privacy/security risks, and steps needing human approval.</p><div class="agent-state" data-role-state>○ Checking Workers AI</div></article>
+          <article class="agent-card"><div class="agent-icon">▦</div><div class="agent-name">Dashboard</div><span class="role-tag">PROMPT ROLE</span><p>Suggests crisp UI copy, component layout, and summaries for your personal workspace.</p><div class="agent-state" data-role-state>○ Checking Workers AI</div></article>
+          <article class="agent-card"><div class="agent-icon">◩</div><div class="agent-name">Widget builder</div><span class="role-tag primary">WIDGET ROLE</span><p>Asks Cloudflare Workers AI for one self-contained HTML/CSS/JS widget, validates it, and saves it for sandboxed preview.</p><div class="agent-state" data-role-state>○ Checking Workers AI</div></article>
         </div>
       </section>
 
@@ -220,12 +220,12 @@
       <section class="view" id="view-connections">
         <div class="eyebrow">PROVIDER ADAPTERS</div>
         <h1>Connections</h1>
-        <p class="section-desc">Local Ollama is the default free runtime. No API keys or paid subscriptions are required.</p>
+        <p class="section-desc">Cloudflare Workers AI Free tier is the staging runtime. Daily cap: 12 runs / 24,000 tokens. No card or paid fallback is enabled.</p>
 
         <div class="panel provider-panel">
           <div class="panel-head">
             <div class="provider-head-left">
-              <div class="provider-logo ollama">🦙</div>
+              <div class="provider-logo ollama">CF</div>
               <div>
                 <h2>Cloudflare Workers AI (Free tier staging)</h2>
                 <span class="subtle">Loopback-only HTTP runtime · free, private, no API key</span>
@@ -233,10 +233,10 @@
             </div>
             <span class="connection-status" id="ollama-badge">CHECKING</span>
           </div>
-          <p class="provider-message" id="ollama-message">Checking local coordinator and Ollama status...</p>
+          <p class="provider-message" id="ollama-message">Checking hosted coordinator and Cloudflare Workers AI status...</p>
           <form id="ollama-settings-form" class="provider-form">
             <div class="field">
-              <label for="ollama-url-input">Loopback Base URL</label>
+              <label for="ollama-url-input">Provider Runtime</label>
               <input id="ollama-url-input" type="url" value="http://127.0.0.1:11434" placeholder="http://127.0.0.1:11434" required>
             </div>
             <div class="field">
@@ -268,15 +268,15 @@
           <article class="connection-card"><div class="provider-logo gemini">✦</div><div class="connection-info"><b>Google Gemini</b><small>Optional future provider adapter. Not connected.</small></div><span class="connection-status">NOT CONNECTED</span></article>
           <article class="connection-card"><div class="provider-logo sones">S</div><div class="connection-info"><b>Unsloth / OpenAI-compatible</b><small>Optional future adapter (Unsloth Studio exposes an authenticated local API).</small></div><span class="connection-status">NOT CONNECTED</span></article>
         </div>
-        <div class="notice"><span>⌑</span><p>Loopback protection is enforced on the backend: only <code>127.0.0.1</code>, <code>localhost</code>, or <code>[::1]</code> Ollama URLs are accepted. Pick an Ollama model sized for your Mac’s chip and RAM (avoid pulling huge models until you check available memory).</p></div>
+        <div class="notice"><span>⌑</span><p>Private Free-tier staging runs on Cloudflare Workers AI with no payment method and no paid fallback provider. Prompts sent to AI roles are processed off-device by Cloudflare.</p></div>
       </section>
 
       <section class="view" id="view-architecture">
         <div class="eyebrow">SYSTEM BLUEPRINT</div>
         <h1>Architecture</h1>
-        <p class="section-desc">A local-first coordinator with Cloudflare D1 persistence, role-based prompt profiles, and manual execution via local Ollama.</p>
+        <p class="section-desc">A private hosted staging coordinator with Cloudflare D1 persistence, role-based prompt profiles, and manual execution via Cloudflare Workers AI Free tier.</p>
         <div class="architecture">
-          <div class="arch-node head-node"><span>✳</span><div><b>Local coordinator</b><small>FastAPI · Cloudflare D1 · Memory FTS · Manual Runs</small></div><em>CORE</em></div>
+          <div class="arch-node head-node"><span>✳</span><div><b>Hosted coordinator</b><small>Cloudflare Workers · D1 · Workers AI Free · Manual Runs</small></div><em>CORE</em></div>
           <div class="arch-lines"><i></i><i></i><i></i></div>
           <div class="arch-grid">
             <div class="arch-node"><b>Local storage</b><small>Tasks · Outputs · Artifacts · Activity</small></div>
@@ -286,7 +286,7 @@
           <p class="arch-foot">Future optional adapters (OpenAI-compatible / Unsloth Studio / cloud APIs) can plug into the same coordinator interface.</p>
         </div>
         <div class="panel principles"><h2>Non-negotiable boundaries</h2><ul><li>Tasks execute only when you manually click Run.</li><li>No shell execution, file writes outside Cloudflare D1, or autonomous external actions.</li>
-<li>Generated HTML/JS widgets run only on explicit Preview inside an opaque-origin iframe sandbox (no backend, file, or network access; CPU runaway is not guaranteed stopped).</li><li>Ollama URLs are restricted to loopback addresses.</li><li>No secrets or paid API keys are stored in frontend code or repository files.</li><li>Honest error states are saved and displayed whenever Ollama is offline or a model is missing.</li></ul></div>
+<li>Generated HTML/JS widgets run only on explicit Preview inside an opaque-origin iframe sandbox (no backend, file, or network access; CPU runaway is not guaranteed stopped).</li><li>Private session auth, same-origin CSRF checks, and daily Free-tier quota enforcement are active.</li><li>No secrets or paid API keys are stored in frontend code or repository files.</li><li>Honest error states are saved and displayed whenever Workers AI is unavailable or the daily quota is reached.</li></ul></div>
       </section>
       <footer>PERSONAL AI HUB <span>v0.5.0-staging · Private Cloudflare Workers Free + D1 + Workers AI</span></footer>
     </main>

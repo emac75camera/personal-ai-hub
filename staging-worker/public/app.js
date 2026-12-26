@@ -138,24 +138,24 @@
       if (!apiOnline) {
         badge.textContent = "API OFFLINE";
         badge.className = "connection-status offline";
-        msg.textContent = "Local coordinator API is unavailable. Start uvicorn first to check Ollama.";
+        msg.textContent = "Hosted staging coordinator API is unavailable. Check your sign-in session or Cloudflare Workers status.";
         msg.className = "provider-message err";
       } else if (ready) {
         badge.textContent = "READY";
         badge.className = "connection-status ready";
         msg.textContent =
-          "Ollama is reachable at " + providerStatus.base_url +
-          " and model '" + providerStatus.configured_model + "' is ready for manual task runs.";
+          "Cloudflare Workers AI Free tier is connected (" + (providerStatus.base_url || "cloudflare-workers-ai-free") +
+          ") and model '" + providerStatus.configured_model + "' is ready for manual task runs.";
         msg.className = "provider-message ok";
       } else if (reachableOnly) {
         badge.textContent = "MODEL NEEDED";
         badge.className = "connection-status warn";
-        msg.textContent = providerStatus.error || "Ollama is running. Select an installed model tag below.";
+        msg.textContent = providerStatus.error || "Workers AI is reachable. Select an approved model below.";
         msg.className = "provider-message warn";
       } else {
         badge.textContent = "OFFLINE";
         badge.className = "connection-status offline";
-        msg.textContent = providerStatus.error || "Cannot reach local Ollama.";
+        msg.textContent = providerStatus.error || "Cannot reach Cloudflare Workers AI.";
         msg.className = "provider-message err";
       }
     }
@@ -176,7 +176,7 @@
         modelsCount.textContent = "";
       } else {
         const count = (providerStatus.models || []).length;
-        modelsCount.textContent = count === 1 ? "1 installed model found" : count + " installed models found";
+        modelsCount.textContent = count === 1 ? "1 approved model available" : count + " approved models available";
       }
     }
 
@@ -218,17 +218,17 @@
   function updateConnectionUI() {
     const indicator = document.querySelector(".local-indicator");
     if (indicator) {
-      indicator.querySelector("b").textContent = apiOnline ? "Local coordinator" : "Browser fallback";
-      indicator.querySelector("small").textContent = apiOnline ? "SQLite connected" : "API unavailable · local storage";
+      indicator.querySelector("b").textContent = apiOnline ? "Hosted coordinator" : "Browser fallback";
+      indicator.querySelector("small").textContent = apiOnline ? "Cloudflare D1 connected" : "API unavailable · local storage";
     }
     const pill = document.querySelector(".prototype-pill");
     if (pill) {
       const ready = apiOnline && providerStatus.model_ready;
       pill.lastChild.textContent = ready
-        ? " OLLAMA READY"
+        ? " CLOUDFLARE AI READY"
         : apiOnline
           ? " COORDINATOR ONLINE"
-          : " LOCAL MODE";
+          : " OFFLINE MODE";
       pill.style.borderColor = ready ? "#6d9d5f" : apiOnline ? "#526b4c" : "#786b43";
     }
     const coordinatorStatus = $("coordinator-status");
@@ -237,7 +237,7 @@
       coordinatorStatus.className = apiOnline ? "good" : "muted";
     }
     const memoryStatus = $("memory-status");
-    if (memoryStatus) memoryStatus.textContent = apiOnline ? "Local SQLite" : "Browser storage";
+    if (memoryStatus) memoryStatus.textContent = apiOnline ? "Cloudflare D1" : "Browser storage";
 
     const statCards = document.querySelectorAll(".stat-card");
     if (statCards[3]) {
@@ -248,7 +248,7 @@
         statusVal.style.color = apiOnline ? "var(--green)" : "#d6b879";
       }
       if (statusFoot) {
-        statusFoot.textContent = apiOnline ? "SQLite connected" : "Awaiting local service";
+        statusFoot.textContent = apiOnline ? "Cloudflare D1 connected" : "Awaiting staging coordinator";
       }
     }
 
@@ -256,7 +256,7 @@
     if (notice) {
       if (!apiOnline) {
         notice.textContent =
-          "Local fallback mode: the coordinator API is unavailable, so this browser is using local storage and cannot run Ollama.";
+          "Offline fallback mode: the hosted coordinator API is unavailable, so this browser is using local storage and cannot run Workers AI.";
       } else if (providerStatus.model_ready) {
         notice.textContent =
           "Private staging ready: click Run to send to Cloudflare Workers AI Free tier (" +
@@ -264,8 +264,8 @@
           "). No paid APIs, shell commands, or autonomous external actions are enabled.";
       } else {
         notice.textContent =
-          "Coordinator connected with SQLite. " +
-          (providerStatus.error || "Configure local Ollama in Connections to run tasks.");
+          "Hosted coordinator connected with Cloudflare D1. " +
+          (providerStatus.error || "Check Cloudflare Workers AI configuration in Connections.");
       }
     }
     updateProviderUI();
@@ -705,7 +705,7 @@
       outEl.className = "calc-result";
       if (!apiOnline) {
         outEl.className = "calc-result error";
-        outEl.textContent = "Start the local coordinator backend to use the calculator endpoint.";
+        outEl.textContent = "Sign in to the hosted coordinator to use the calculator endpoint.";
         return;
       }
       outEl.textContent = "Calculating…";
@@ -822,7 +822,7 @@
       listEl.classList.add("empty-state");
       listEl.textContent = apiOnline
         ? "No saved widgets yet. Paste HTML below or run a Widget builder task."
-        : "Start the local coordinator backend to load and preview sandboxed widgets.";
+        : "Sign in to the hosted coordinator to load and preview sandboxed widgets.";
       renderSelectedWidgetHeader();
       return;
     }
@@ -944,7 +944,7 @@
       iframe.setAttribute("title", data.title || "Sandboxed widget preview");
       iframe.setAttribute("sandbox", "allow-scripts");
       iframe.setAttribute("referrerpolicy", "no-referrer");
-      iframe.srcdoc = data.srcdoc;
+      iframe.src = "/sandbox/widget/" + encodeURIComponent(widgetId) + "?v=" + Date.now();
       stage.append(iframe);
       previewRunning = true;
       renderSelectedWidgetHeader();
@@ -992,7 +992,7 @@
       const htmlInput = $("manual-widget-html");
       const msgEl = $("manual-widget-msg");
       if (!apiOnline) {
-        if (msgEl) msgEl.textContent = "Start the local coordinator backend first.";
+        if (msgEl) msgEl.textContent = "Sign in to the hosted coordinator first.";
         return;
       }
       if (msgEl) msgEl.textContent = "Validating…";
@@ -1045,7 +1045,7 @@
       const msg = $("ollama-message");
       if (!apiOnline) {
         if (msg) {
-          msg.textContent = "Cannot save settings while the local coordinator API is offline.";
+          msg.textContent = "Cannot save settings while the hosted coordinator API is offline.";
           msg.className = "provider-message err";
         }
         return;
