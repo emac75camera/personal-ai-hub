@@ -122,6 +122,23 @@ export class Coordinator {
     const task = await this.storage.getTask(id);
     if (!task) throw Object.assign(new Error("Task not found."), { status: 404 });
 
+    // 0. Atomic duplicate-run / idempotency lock
+    const prevStatus = task.status === "running" ? "awaiting_execution" : task.status;
+    if (typeof this.storage.claimTaskRun === "function") {
+      const claimed = await this.storage.claimTaskRun(id);
+      if (!claimed) {
+        throw Object.assign(
+          new Error("Task is already running. Wait for it to finish before retrying."),
+          { status: 409 }
+        );
+      }
+    } else if (task.status === "running") {
+      throw Object.assign(
+        new Error("Task is already running. Wait for it to finish before retrying."),
+        { status: 409 }
+      );
+    }
+
     // 1. Coordinator deterministic routing (0 extra AI tokens)
     const decision = resolveExecutionRoute(task);
     const calc = decision.calc;
@@ -148,6 +165,7 @@ export class Coordinator {
 
     // 2. Enforce strict input bound before AI inference
     if (task.prompt.length > QUOTA_LIMITS.maxPromptChars) {
+      await this.storage.updateTask(id, { status: prevStatus });
       throw Object.assign(
         new Error(
           `AI inference prompt exceeds staging cap of ${QUOTA_LIMITS.maxPromptChars} characters.`
@@ -163,6 +181,7 @@ export class Coordinator {
     const day = utcDayKey();
     const reservation = await this.storage.reserveQuota(estTotal, day);
     if (!reservation.ok) {
+      await this.storage.updateTask(id, { status: prevStatus });
       const quotaStatus = buildQuotaStatus(reservation.row);
       await this.storage.addActivity({
         id: makeId("act"),
@@ -199,9 +218,31 @@ export class Coordinator {
       });
     }
 
-    // Reconcile reserved estimate against actual tokens reported
-    const actualTotal = (gen.inputTokens || 0) + (gen.outputTokens || 0);
+    // Defense-in-depth: reject malformed or empty provider outputs
+    if (!gen || typeof gen.text !== "string" || !gen.text.trim()) {
+      await this.storage.adjustQuotaTokens(-QUOTA_LIMITS.maxOutputTokens, day);
+      await this.storage.updateTask(id, {
+        status: "error",
+        note: "Inference failed (no fallback): provider returned empty or malformed output.",
+      });
+      throw Object.assign(
+        new Error("Inference failed (no fallback): provider returned empty or malformed output."),
+        { status: 502 }
+      );
+    }
+
+    // Reconcile reserved estimate against actual tokens reported (clamped finite non-negative)
+    const inTok = Number.isFinite(Number(gen.inputTokens)) && Number(gen.inputTokens) >= 0 ? Math.ceil(Number(gen.inputTokens)) : estInput;
+    const outTok = Number.isFinite(Number(gen.outputTokens)) && Number(gen.outputTokens) >= 0 ? Math.ceil(Number(gen.outputTokens)) : estimateTokens(gen.text);
+    const actualTotal = inTok + outTok;
     await this.storage.adjustQuotaTokens(actualTotal - reservation.reservedTokens, day);
+
+    // Enforce bounded persisted text result size
+    const rawText = gen.text;
+    const isTruncated = rawText.length > QUOTA_LIMITS.maxOutputChars;
+    const persistedText = isTruncated
+      ? rawText.slice(0, QUOTA_LIMITS.maxOutputChars) + "\n\n[Output truncated to staging limit.]"
+      : rawText;
 
     // 5. Extract & validate widget HTML when routed to widget builder
     let artifact = null;
@@ -247,7 +288,7 @@ export class Coordinator {
         title: task.title,
         kind: "text",
         mime_type: "text/plain",
-        content: gen.text,
+        content: persistedText,
         validation: null,
         source: "ai_task",
         created_at: new Date().toISOString(),
@@ -256,9 +297,12 @@ export class Coordinator {
       note += " Model returned prose without a valid HTML widget block; saved as text.";
     }
 
+    if (isTruncated) {
+      note += ` Output truncated to ${QUOTA_LIMITS.maxOutputChars} chars.`;
+    }
     const updated = await this.storage.updateTask(id, {
       status: "completed",
-      result: gen.text,
+      result: persistedText,
       model_used: gen.model,
       provider_used: gen.provider,
       note,
