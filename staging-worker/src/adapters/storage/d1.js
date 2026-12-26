@@ -118,6 +118,18 @@ export class D1StorageAdapter {
     return next;
   }
 
+  async claimTaskRun(id) {
+    const res = await this.db
+      .prepare(
+        `UPDATE tasks
+         SET status = 'running', updated_at = ?
+         WHERE id = ? AND status != 'running'`
+      )
+      .bind(new Date().toISOString(), id)
+      .run();
+    return Boolean(res.meta && res.meta.changes === 1);
+  }
+
   async deleteTask(id) {
     const res = await this.db.prepare("DELETE FROM tasks WHERE id = ?").bind(id).run();
     return Boolean(res.meta && res.meta.changes > 0);
