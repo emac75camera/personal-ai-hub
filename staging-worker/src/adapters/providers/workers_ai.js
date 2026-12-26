@@ -2,12 +2,39 @@
 import { estimateTokens, QUOTA_LIMITS } from "../../core/quota.js";
 
 export const DEFAULT_WORKERS_AI_MODEL = "@cf/qwen/qwen2.5-coder-32b-instruct";
+export const DEFAULT_PROVIDER_TIMEOUT_MS = 25000;
+
+function extractTextFromResult(res) {
+  if (typeof res === "string") return res;
+  if (res && typeof res === "object") {
+    if (typeof res.response === "string") return res.response;
+    if (
+      Array.isArray(res.choices) &&
+      res.choices[0] &&
+      res.choices[0].message &&
+      typeof res.choices[0].message.content === "string"
+    ) {
+      return res.choices[0].message.content;
+    }
+    if (typeof res.output_text === "string") return res.output_text;
+  }
+  throw new Error("Workers AI returned a malformed response payload.");
+}
+
+function safeTokenCount(val, fallback) {
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 0 ? Math.ceil(n) : fallback;
+}
 
 export class WorkersAIProvider {
-  constructor(aiBinding, { model = DEFAULT_WORKERS_AI_MODEL } = {}) {
+  constructor(
+    aiBinding,
+    { model = DEFAULT_WORKERS_AI_MODEL, timeoutMs = DEFAULT_PROVIDER_TIMEOUT_MS } = {}
+  ) {
     this.ai = aiBinding || null;
     this.name = "cloudflare-workers-ai";
     this.defaultModel = model;
+    this.timeoutMs = Math.max(100, Number(timeoutMs) || DEFAULT_PROVIDER_TIMEOUT_MS);
   }
 
   isConfigured() {
@@ -47,7 +74,7 @@ export class WorkersAIProvider {
     };
   }
 
-  async generate({ systemPrompt, userPrompt, model, maxTokens }) {
+  async generate({ systemPrompt, userPrompt, model, maxTokens, timeoutMs }) {
     if (!this.isConfigured()) {
       throw new Error("Workers AI binding is not available. No fallback configured.");
     }
@@ -56,38 +83,49 @@ export class WorkersAIProvider {
       Math.max(64, Number(maxTokens) || QUOTA_LIMITS.maxOutputTokens),
       QUOTA_LIMITS.maxOutputTokens
     );
+    const limitMs = Math.max(50, Number(timeoutMs) || this.timeoutMs);
     const messages = [
       { role: "system", content: String(systemPrompt || "") },
       { role: "user", content: String(userPrompt || "") },
     ];
 
     const start = Date.now();
-    const res = await this.ai.run(targetModel, {
-      messages,
-      max_tokens: boundedMaxTokens,
-      temperature: 0.2,
-    });
+    let timer = null;
+    let res;
+    try {
+      res = await Promise.race([
+        this.ai.run(targetModel, {
+          messages,
+          max_tokens: boundedMaxTokens,
+          temperature: 0.2,
+        }),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error(`Workers AI request timed out after ${limitMs}ms.`));
+          }, limitMs);
+        }),
+      ]);
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
     const latencyMs = Date.now() - start;
 
-    let text = "";
-    if (typeof res === "string") {
-      text = res;
-    } else if (res && typeof res.response === "string") {
-      text = res.response;
-    } else if (res && res.choices && res.choices[0] && res.choices[0].message) {
-      text = String(res.choices[0].message.content || "");
-    } else if (res && typeof res.output_text === "string") {
-      text = res.output_text;
+    const text = extractTextFromResult(res).trim();
+    if (!text) {
+      throw new Error("Workers AI returned an empty response.");
     }
 
-    const inputTokens =
-      (res && res.usage && Number(res.usage.prompt_tokens)) ||
-      estimateTokens(systemPrompt + "\n" + userPrompt);
-    const outputTokens =
-      (res && res.usage && Number(res.usage.completion_tokens)) || estimateTokens(text);
+    const inputTokens = safeTokenCount(
+      res && typeof res === "object" && res.usage ? res.usage.prompt_tokens : undefined,
+      estimateTokens(systemPrompt + "\n" + userPrompt)
+    );
+    const outputTokens = safeTokenCount(
+      res && typeof res === "object" && res.usage ? res.usage.completion_tokens : undefined,
+      estimateTokens(text)
+    );
 
     return {
-      text: text.trim(),
+      text,
       model: targetModel,
       provider: this.name,
       inputTokens,
