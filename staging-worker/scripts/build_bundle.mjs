@@ -32,6 +32,7 @@ fs.writeFileSync(path.join(root, "dist", "embedded_assets.mjs"), inlineAssetsCod
 const orderedFiles = [
   "src/core/roles.js",
   "src/core/calculator.js",
+  "src/core/router.js",
   "src/core/quota.js",
   "src/core/widgets.js",
   "src/adapters/providers/interface.js",
