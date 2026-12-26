@@ -306,7 +306,7 @@ export function createAppHandler({ storageFactory, providerFactory, secretGetter
       if ((headers.get("Content-Type") || "").includes("text/html")) {
         headers.set(
           "Content-Security-Policy",
-          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' about: data: blob:; form-action 'self'; base-uri 'self'; frame-ancestors 'none';"
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none';"
         );
       }
       return new Response(assetRes.body, { status: assetRes.status, headers });
