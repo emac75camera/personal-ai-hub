@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MemoryStorageAdapter } from "../src/adapters/storage/memory.js";
 import { tryCalculate } from "../src/core/calculator.js";
-import { QUOTA_LIMITS } from "../src/core/quota.js";
+import { QUOTA_LIMITS, utcDayKey } from "../src/core/quota.js";
+import { WorkersAIProvider } from "../src/adapters/providers/workers_ai.js";
+import { D1StorageAdapter } from "../src/adapters/storage/d1.js";
 import { isWidgetRequest, resolveExecutionRoute } from "../src/core/router.js";
-import { SANDBOX_ATTRIBUTE, STARTER_HOURGLASS_ID, validateWidgetHtml } from "../src/core/widgets.js";
+import { MAX_WIDGET_BYTES, SANDBOX_ATTRIBUTE, STARTER_HOURGLASS_ID, validateWidgetHtml, WIDGET_LIMITATIONS, wrapWidgetSrcdoc } from "../src/core/widgets.js";
 import { createAppHandler } from "../src/worker.js";
 
 const ORIGIN = "https://personal-ai-hub-staging.emac75camera-ef9.workers.dev";
@@ -379,6 +381,288 @@ describe("Personal AI Hub staging security & core suite", () => {
     const acts = await actRes.json();
     const list = Array.isArray(acts) ? acts : acts.activity || [];
     assert.ok(list.some((a) => a.kind === "routing" && a.message.includes("widget builder")));
+  });
+
+
+  it("enforces sandbox parent/storage/network isolation headers and strips dangerous tags", async () => {
+    const { handler } = makeTestApp();
+    // Unauth request to /sandbox/widget/:id fails closed with 401
+    const unauth = await handler(new Request(`${ORIGIN}/sandbox/widget/starter-hourglass-120s`), {}, {});
+    assert.equal(unauth.status, 401);
+
+    const { cookiePair } = await loginCookie(handler);
+    const res = await handler(
+      new Request(`${ORIGIN}/sandbox/widget/starter-hourglass-120s`, {
+        headers: { Cookie: cookiePair },
+      }),
+      {},
+      {}
+    );
+    assert.equal(res.status, 200);
+    const csp = res.headers.get("Content-Security-Policy") || "";
+    assert.ok(csp.includes("sandbox allow-scripts;"));
+    assert.ok(!csp.includes("allow-same-origin"));
+    assert.ok(!csp.includes("allow-top-navigation"));
+    assert.ok(!csp.includes("allow-forms"));
+    assert.ok(!csp.includes("allow-popups"));
+    assert.ok(csp.includes("default-src 'none'"));
+    assert.ok(csp.includes("connect-src 'none'"));
+    assert.ok(csp.includes("form-action 'none'"));
+    assert.ok(csp.includes("base-uri 'none'"));
+    assert.ok(csp.includes("frame-ancestors 'self'"));
+    assert.equal(res.headers.get("Referrer-Policy"), "no-referrer");
+    assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+
+    // Dashboard HTML tightens frame-src to self only
+    const dashRes = await handler(
+      new Request(`${ORIGIN}/`, { headers: { Cookie: cookiePair } }),
+      {},
+      {}
+    );
+    const dashCsp = dashRes.headers.get("Content-Security-Policy") || "";
+    assert.ok(dashCsp.includes("frame-src 'self';"));
+    assert.ok(!dashCsp.includes("about:"));
+
+    // Strips meta-refresh and base tags
+    const wrapped = wrapWidgetSrcdoc(`<!doctype html><html><head><meta http-equiv="refresh" content="0;url=https://evil.example"><base href="https://evil.example"></head><body>ok</body></html>`);
+    assert.ok(!/http-equiv\s*=\s*["']?refresh/i.test(wrapped));
+    assert.ok(!/<base\b/i.test(wrapped));
+
+    // Static warning scanner flags risky patterns
+    const scan = validateWidgetHtml(`<script src="https://evil.example/a.js"></script><script>fetch("/api/tasks");localStorage.getItem("x");window.parent.document;eval("1");</script>`);
+    assert.equal(scan.valid, true);
+    const codes = scan.warnings.map((w) => w.code);
+    assert.ok(codes.includes("external_resource"));
+    assert.ok(codes.includes("network_api"));
+    assert.ok(codes.includes("storage_access"));
+    assert.ok(codes.includes("parent_access"));
+    assert.ok(codes.includes("dynamic_eval"));
+
+    // Infinite-loop limitation stays explicit
+    assert.ok(/infinite/i.test(WIDGET_LIMITATIONS));
+    assert.ok(/loop/i.test(WIDGET_LIMITATIONS));
+  });
+
+  it("enforces oversized widget HTML, text output truncation, and prompt bounds", async () => {
+    const hugeHtml = "<!doctype html><html><body>" + "x".repeat(MAX_WIDGET_BYTES + 100) + "</body></html>";
+    const hugeText = "A".repeat(QUOTA_LIMITS.maxOutputChars + 500);
+    let mode = "huge-widget";
+
+    const provider = {
+      async status() {
+        return { configured: true, available: true, model: "fake-size", provider: "fake" };
+      },
+      async generate() {
+        if (mode === "huge-widget") {
+          return { text: `\`\`\`html\n${hugeHtml}\n\`\`\``, model: "fake-size", provider: "fake", inputTokens: 10, outputTokens: 20, latencyMs: 1 };
+        }
+        return { text: hugeText, model: "fake-size", provider: "fake", inputTokens: 10, outputTokens: 20, latencyMs: 1 };
+      },
+    };
+    const { handler } = makeTestApp({ provider });
+    const { cookiePair } = await loginCookie(handler);
+
+    // Manual oversized widget rejected with 400
+    const badManual = await handler(new Request(`${ORIGIN}/api/widgets`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Too big", html: hugeHtml }),
+    }), {}, {});
+    assert.equal(badManual.status, 400);
+
+    // AI oversized widget HTML rejected cleanly (no widget_html artifact persisted)
+    const cWid = await handler(new Request(`${ORIGIN}/api/tasks`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Huge widget", role: "widget", prompt: "Build a huge widget" }),
+    }), {}, {});
+    const tWid = await cWid.json();
+    const rWid = await handler(new Request(`${ORIGIN}/api/tasks/${tWid.id}/run`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair },
+    }), {}, {});
+    const dWid = await rWid.json();
+    assert.equal(rWid.status, 200);
+    assert.equal(dWid.artifact, null);
+    assert.ok(dWid.task.note.includes("Widget HTML rejected"));
+    assert.ok(dWid.task.result.includes("[Output truncated to staging limit.]"));
+
+    // Oversized text response truncated cleanly
+    mode = "huge-text";
+    const cTxt = await handler(new Request(`${ORIGIN}/api/tasks`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Huge text", role: "coordinator", prompt: "Write a huge essay" }),
+    }), {}, {});
+    const tTxt = await cTxt.json();
+    const rTxt = await handler(new Request(`${ORIGIN}/api/tasks/${tTxt.id}/run`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair },
+    }), {}, {});
+    const dTxt = await rTxt.json();
+    assert.equal(rTxt.status, 200);
+    assert.ok(dTxt.task.result.length < hugeText.length);
+    assert.ok(dTxt.task.result.endsWith("[Output truncated to staging limit.]"));
+    assert.ok(dTxt.task.note.includes("Output truncated to"));
+
+    // Oversized prompt (> maxPromptChars) rejected with 400 and NOT stuck in running
+    const cLong = await handler(new Request(`${ORIGIN}/api/tasks`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Long prompt", role: "coordinator", prompt: "p".repeat(QUOTA_LIMITS.maxPromptChars + 10) }),
+    }), {}, {});
+    const tLong = await cLong.json();
+    const rLong = await handler(new Request(`${ORIGIN}/api/tasks/${tLong.id}/run`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair },
+    }), {}, {});
+    assert.equal(rLong.status, 400);
+    const listRes = await handler(new Request(`${ORIGIN}/api/tasks`, { headers: { Cookie: cookiePair } }), {}, {});
+    const listData = await listRes.json();
+    const savedLong = (Array.isArray(listData) ? listData : listData.tasks).find((t) => t.id === tLong.id);
+    assert.equal(savedLong.status, "awaiting_execution");
+  });
+
+  it("prevents atomic quota last-unit race and rejects duplicate concurrent task runs with 409", async () => {
+    let providerCalls = 0;
+    const provider = {
+      async status() {
+        return { configured: true, available: true, model: "fake-race", provider: "fake" };
+      },
+      async generate() {
+        providerCalls++;
+        await new Promise((r) => setTimeout(r, 40));
+        return { text: "ok", model: "fake-race", provider: "fake", inputTokens: 10, outputTokens: 10, latencyMs: 40 };
+      },
+    };
+    const { handler, storage } = makeTestApp({ provider });
+    const { cookiePair } = await loginCookie(handler);
+
+    // 1. Duplicate concurrent run on SAME task -> 1 succeeds (200), 1 rejected (409), 1 provider call
+    const cSame = await handler(new Request(`${ORIGIN}/api/tasks`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Dup test", role: "coordinator", prompt: "Say ok" }),
+    }), {}, {});
+    const tSame = await cSame.json();
+    const [r1, r2] = await Promise.all([
+      handler(new Request(`${ORIGIN}/api/tasks/${tSame.id}/run`, { method: "POST", headers: { Origin: ORIGIN, Cookie: cookiePair } }), {}, {}),
+      handler(new Request(`${ORIGIN}/api/tasks/${tSame.id}/run`, { method: "POST", headers: { Origin: ORIGIN, Cookie: cookiePair } }), {}, {}),
+    ]);
+    const statusesSame = [r1.status, r2.status].sort();
+    assert.deepEqual(statusesSame, [200, 409]);
+    assert.equal(providerCalls, 1);
+
+    // 2. Last-unit quota race across TWO DIFFERENT tasks (runs_used = 11 / 12)
+    storage.dailyQuota.set(utcDayKey(), {
+      day: utcDayKey(),
+      runs_used: QUOTA_LIMITS.dailyMaxRuns - 1,
+      tokens_used: 100,
+      updated_at: new Date().toISOString(),
+    });
+    const cA = await (await handler(new Request(`${ORIGIN}/api/tasks`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Race A", role: "coordinator", prompt: "Say A" }),
+    }), {}, {})).json();
+    const cB = await (await handler(new Request(`${ORIGIN}/api/tasks`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Race B", role: "coordinator", prompt: "Say B" }),
+    }), {}, {})).json();
+
+    const [ra, rb] = await Promise.all([
+      handler(new Request(`${ORIGIN}/api/tasks/${cA.id}/run`, { method: "POST", headers: { Origin: ORIGIN, Cookie: cookiePair } }), {}, {}),
+      handler(new Request(`${ORIGIN}/api/tasks/${cB.id}/run`, { method: "POST", headers: { Origin: ORIGIN, Cookie: cookiePair } }), {}, {}),
+    ]);
+    assert.deepEqual([ra.status, rb.status].sort(), [200, 429]);
+    assert.equal(providerCalls, 2);
+    const qRow = await storage.getQuotaRow(utcDayKey());
+    assert.equal(qRow.runs_used, QUOTA_LIMITS.dailyMaxRuns);
+
+    // Blocked task was restored to awaiting_execution (not stuck in running)
+    const blockedId = ra.status === 429 ? cA.id : cB.id;
+    const blockedTask = await storage.getTask(blockedId);
+    assert.equal(blockedTask.status, "awaiting_execution");
+
+    // 3. Verify D1StorageAdapter SQL uses single atomic guarded UPDATE for quota & task claim
+    let capturedSql = [];
+    const mockDb = {
+      prepare(sql) {
+        capturedSql.push(sql);
+        return {
+          bind() { return this; },
+          async run() { return { meta: { changes: 0 } }; },
+          async first() { return { day: utcDayKey(), runs_used: QUOTA_LIMITS.dailyMaxRuns, tokens_used: 0 }; },
+          async all() { return { results: [] }; },
+        };
+      },
+    };
+    const d1 = new D1StorageAdapter(mockDb);
+    const qRes = await d1.reserveQuota(100, utcDayKey());
+    assert.equal(qRes.ok, false);
+    assert.ok(capturedSql.some((q) => q.includes("runs_used < ?") && q.includes("(tokens_used + ?) <= ?")));
+    const cRes = await d1.claimTaskRun("task-x");
+    assert.equal(cRes, false);
+    assert.ok(capturedSql.some((q) => q.includes("status = 'running'") && q.includes("status != 'running'")));
+  });
+
+  it("handles provider timeout, empty output, and malformed payloads cleanly without stuck state", async () => {
+    // 1. Timeout handling in WorkersAIProvider
+    const hangingAi = {
+      run() {
+        return new Promise(() => {});
+      },
+    };
+    const timeoutProv = new WorkersAIProvider(hangingAi, { timeoutMs: 80 });
+    await assert.rejects(
+      () => timeoutProv.generate({ systemPrompt: "sys", userPrompt: "hi" }),
+      /timed out/i
+    );
+
+    // 2. Malformed & empty payloads rejected in WorkersAIProvider
+    for (const badPayload of [null, undefined, {}, { foo: "bar" }, "", "   \n\t  ", { response: "   " }]) {
+      const badAi = { async run() { return badPayload; } };
+      const badProv = new WorkersAIProvider(badAi);
+      await assert.rejects(
+        () => badProv.generate({ systemPrompt: "sys", userPrompt: "hi" }),
+        /(malformed|empty)/i
+      );
+    }
+
+    // 3. Non-finite token counts sanitized safely
+    const weirdUsageProv = new WorkersAIProvider({
+      async run() { return { response: "Hello world", usage: { prompt_tokens: NaN, completion_tokens: -5 } }; },
+    });
+    const okGen = await weirdUsageProv.generate({ systemPrompt: "sys", userPrompt: "hi" });
+    assert.equal(okGen.text, "Hello world");
+    assert.ok(Number.isFinite(okGen.inputTokens) && okGen.inputTokens > 0);
+    assert.ok(Number.isFinite(okGen.outputTokens) && okGen.outputTokens > 0);
+
+    // 4. Coordinator defense-in-depth on empty custom provider response refunds reserved output tokens
+    const emptyCustomProv = {
+      async status() { return { configured: true, available: true, model: "fake-empty", provider: "fake" }; },
+      async generate() { return { text: "   ", model: "fake-empty", provider: "fake", inputTokens: 5, outputTokens: 0, latencyMs: 1 }; },
+    };
+    const { handler, storage } = makeTestApp({ provider: emptyCustomProv });
+    const { cookiePair } = await loginCookie(handler);
+    const cTask = await (await handler(new Request(`${ORIGIN}/api/tasks`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Empty reply", role: "coordinator", prompt: "Trigger empty" }),
+    }), {}, {})).json();
+    const rTask = await handler(new Request(`${ORIGIN}/api/tasks/${cTask.id}/run`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookiePair },
+    }), {}, {});
+    assert.equal(rTask.status, 502);
+    const saved = await storage.getTask(cTask.id);
+    assert.equal(saved.status, "error");
+    assert.ok(saved.note.includes("empty or malformed"));
+    const qRow = await storage.getQuotaRow(utcDayKey());
+    assert.equal(qRow.runs_used, 1);
+    assert.ok(qRow.tokens_used < QUOTA_LIMITS.maxOutputTokens); // output estimate refunded
   });
 
   it("stops cleanly at daily Free-tier quota with 429 and zero fallback calls", async () => {
