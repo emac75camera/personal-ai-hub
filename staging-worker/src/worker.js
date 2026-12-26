@@ -171,10 +171,36 @@ export function createAppHandler({ storageFactory, providerFactory, secretGetter
     // --- Require Authenticated Session for ALL /api/* and Dashboard Shell ---
     const auth = await verifyAuthenticatedSession(storage, request);
     if (!auth) {
-      if (path.startsWith("/api/")) {
+      if (path.startsWith("/api/") || path.startsWith("/sandbox/")) {
         return jsonResponse({ error: "Authentication required." }, 401);
       }
       return new Response(null, { status: 302, headers: { Location: "/login", "Cache-Control": "no-store" } });
+    }
+
+    // --- Dedicated opaque-origin sandboxed widget preview endpoint ---
+    const sandboxMatch = path.match(/^\/sandbox\/widget\/([^/]+)$/);
+    if (sandboxMatch && method === "GET") {
+      try {
+        await coordinator.init();
+        const widgetId = decodeURIComponent(sandboxMatch[1]);
+        const data = await coordinator.previewArtifact(widgetId);
+        return new Response(data.srcdoc, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self';",
+            "Referrer-Policy": "no-referrer",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+          },
+        });
+      } catch (err) {
+        const status = err.status || 404;
+        return new Response(err.message || "Widget not found", {
+          status,
+          headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+        });
+      }
     }
 
     // --- Authenticated API Routes ---
