@@ -51,6 +51,12 @@ export class MemoryStorageAdapter {
     this.tasks.set(id, next);
     return { ...next };
   }
+  async claimTaskRun(id) {
+    const existing = this.tasks.get(id);
+    if (!existing || existing.status === "running") return false;
+    this.tasks.set(id, { ...existing, status: "running", updated_at: new Date().toISOString() });
+    return true;
+  }
   async deleteTask(id) {
     return this.tasks.delete(id);
   }
