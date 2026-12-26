@@ -39,3 +39,6 @@ jobs:
 
       - name: Syntax check frontend JavaScript
         run: node --check app.js && node --check sw.js
+
+      - name: Run staging Worker tests
+        run: node --test staging-worker/tests/staging.test.mjs
