@@ -1,73 +1,51 @@
-# Personal AI Hub
+# Personal AI Hub (v0.5.0 · Local Ollama + Calculator + Sandboxed Widgets)
 
-A local-first personal AI command center. The browser prototype now connects to a local Python coordinator and SQLite database.
+A local-first personal AI command center backed by **FastAPI + SQLite + local Ollama**, with a **deterministic bounded arithmetic calculator** and an **isolated widget preview stage**. No paid APIs, no API keys, no remote deployment, no shell execution, and no autonomous external actions.
 
-## Current status
+## What's new in v0.5.0
+- **Standardized artifact schema (backward-compatible):** additive columns (`kind`, `mime_type`, `validation_json`, `source`) on the existing `artifacts` SQLite table so `text`, `widget_html`, and future formats coexist without losing v0.2/v0.3/v0.4 data.
+- **Built-in starter widget:** **120s Hourglass Sand Timer** (SVG animation with **Start**, **Pause**, **Reset**, and `0:10 test` / `1:00` / `2:00` presets), seeded once via `INSERT OR IGNORE`.
+- **Sandboxed widget preview (`Widgets` tab):**
+  - Renders HTML/CSS/JS inside `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer">` (**no** `allow-same-origin`, **no** forms, popups, top-navigation, downloads, or modals).
+  - Wraps preview HTML with a strict in-document CSP: `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';`.
+  - Strips `<meta http-equiv="refresh">` and `<base>` tags before preview.
+  - **Explicit Preview / Stop controls:** nothing auto-runs on page load; clicking **Stop / Clear** removes the iframe from the DOM.
+  - **Source inspection & static validation:** toggle raw HTML source, view byte size (128 KB cap), and see advisory warnings for risky patterns (`fetch`, external URLs, `localStorage`, `parent`/`top`, `eval`, etc.).
+- **Widget builder role:** prompt profile instructing Ollama to emit one self-contained HTML+CSS+JS block (recommended model on 16 GB Apple Silicon: `qwen3:8b`). If a model returns prose instead of HTML, it is saved honestly as `text` with a note.
+- **Manual widget paste:** collapsible form to validate and save HTML/JS snippets directly into the sandbox.
+- **Design principle:** deterministic validation and human review complement model outputs — no single model has unquestionable authority.
 
-**Coordinator foundation (v0.2.0).** The dashboard can create, list, complete, and delete tasks through a local API. Tasks and activity are stored in SQLite on the host computer. If the API is unavailable, the dashboard falls back to browser storage.
+## Honest limitations
+- **CPU runaway:** An iframe sandbox contains origin, backend, cookie, file, and network access, **but cannot guarantee stopping an infinite JavaScript CPU loop or browser tab hang**. Use **Stop / Clear** or close the tab if a widget freezes.
+- **Advisory static scan:** Pattern warnings help spot risky snippets, but are not a security boundary by themselves.
+- **Calculator scope:** Exact bounded AST arithmetic (`=`, `calc:`, or pure math expressions) does **not** solve natural-language word problems.
+- **Local model quality:** Small `3b` models frequently return prose instead of working HTML/JS; test with `qwen3:8b` on M4 16 GB Macs.
 
-Task intake is real, but AI planning/execution is not connected yet. The coordinator records new work as `awaiting_execution`; it does not claim that an AI agent has completed it. No provider API keys or model integrations are present.
-
-## Run locally (macOS)
-
-From the repository root:
+## Run locally on macOS
+Requires Python 3.10+ (tested on Python 3.14.11) and optionally [Ollama](https://ollama.com).
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r backend/requirements.txt
-uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+pip install -r backend/requirements.txt
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Then open:
+> **Tip:** Avoid bare `--reload` inside the project root — WatchFiles can loop on `.venv/lib/.../site-packages/`. If you want auto-reload while editing backend code, use `--reload --reload-dir backend`.
 
-- Dashboard: http://localhost:8000
-- API health: http://localhost:8000/api/health
-- Interactive API docs: http://localhost:8000/docs
+Open `http://localhost:8000` in Chrome. (The older GitHub Pages URL cannot connect to `localhost:8000` because it uses relative `/api/...` paths with no CORS enabled.)
 
-The FastAPI service serves the dashboard and API from the same origin, so the normal local setup does not need CORS configuration or a separate static web server.
+### Recommended Ollama model (MacBook Air M4, 16 GB RAM)
+```bash
+ollama pull qwen3:8b
+```
+Then open **Connections** in the dashboard, enter `qwen3:8b`, and click **Save & test**.
 
-## Internet and device access
+## Preserving existing data
+Your SQLite database lives at `data/state.db` (override with `AI_HUB_DATA_DIR`). All v0.5.0 schema additions are **non-destructive `ALTER TABLE ... ADD COLUMN`** migrations — existing tasks, outputs, activity logs, memory entries, and settings are preserved.
 
-The coordinator is hosted locally, but its process can make outbound HTTPS requests when provider adapters are added. Local hosting does not mean internet isolation.
-
-The first version binds to `127.0.0.1` intentionally. It is reachable only from the same computer because authentication and remote-device protections have not been implemented. Do not expose it on your Wi-Fi, router, or a public tunnel yet. Tablet/phone access will be added after authentication and private-network transport are in place.
-
-## Data location
-
-The SQLite database is created at `data/state.db` (with SQLite WAL files alongside it). It is excluded from Git. Set `AI_HUB_DATA_DIR` to choose another local data directory.
-
-## Architecture and boundaries
-
-- One local coordinator owns task state and future planning, memory, permissions, and review.
-- Specialist roles are workflows; they do not require separate models running simultaneously.
-- Provider integrations will use official APIs and keep credentials in the local backend.
-- External models receive only the context needed for their assignment.
-- Consequential external actions require approval.
-- Code execution will be sandboxed and resource-limited before it is enabled.
-
-## Current API
-
-- `GET /api/health`
-- `GET /api/tasks`
-- `POST /api/tasks`
-- `PATCH /api/tasks/{id}`
-- `DELETE /api/tasks/{id}`
-- `GET /api/activity`
-- `DELETE /api/activity`
-- `POST /api/memory`
-- `GET /api/memory/search?q=...`
-- `GET /api/artifacts`
-
-## Roadmap
-
-1. Local coordinator API, SQLite persistence, and dashboard connection.
-2. Durable task state machine, resumable runs, and approval records.
-3. First official AI-provider adapter with cost and retry limits.
-4. Sandboxed tools, artifacts, and independent review.
-5. Secure private-network access for tablet and phone.
-6. Optional local model and additional provider adapters.
-
-## Security
-
-Never commit API keys, passwords, tokens, private personal data, or the live SQLite database. Provider secrets must never be placed in browser JavaScript. The current backend is loopback-only and is not yet safe for LAN or internet exposure.
+## Tests
+```bash
+python3 -m unittest backend/test_hub.py
+```
+FastAPI route tests run automatically when `fastapi` and `httpx` are installed.
