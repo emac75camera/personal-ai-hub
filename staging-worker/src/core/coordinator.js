@@ -1,6 +1,6 @@
 // Platform-independent Coordinator service.
 // Zero Cloudflare/Node-specific imports: accepts any storageAdapter + aiProvider.
-import { tryCalculate } from "./calculator.js";
+import { resolveExecutionRoute } from "./router.js";
 import { buildQuotaStatus, estimateTokens, QUOTA_LIMITS, utcDayKey } from "./quota.js";
 import { buildSystemPrompt, normalizeRole, ROLE_IDS } from "./roles.js";
 import {
@@ -122,9 +122,10 @@ export class Coordinator {
     const task = await this.storage.getTask(id);
     if (!task) throw Object.assign(new Error("Task not found."), { status: 404 });
 
-    // 1. Deterministic bounded arithmetic shortcut (0 tokens, 0 inference quota used)
-    const calc = tryCalculate(task.prompt);
-    if (calc) {
+    // 1. Coordinator deterministic routing (0 extra AI tokens)
+    const decision = resolveExecutionRoute(task);
+    const calc = decision.calc;
+    if (decision.route === "calculator" && calc) {
       const resultText = calc.error
         ? `Calculation error for \`${calc.expression}\`: ${calc.error}`
         : `${calc.expression} = ${calc.formatted}`;
@@ -142,7 +143,7 @@ export class Coordinator {
         kind: "calculator",
         created_at: new Date().toISOString(),
       });
-      return { task: updated, artifact: null, quota: buildQuotaStatus(await this.storage.getQuotaRow()) };
+      return { task: updated, artifact: null, route: { name: decision.route, effective_role: decision.effectiveRole, auto_routed: decision.autoRouted, reason: decision.reason }, quota: buildQuotaStatus(await this.storage.getQuotaRow()) };
     }
 
     // 2. Enforce strict input bound before AI inference
@@ -156,7 +157,7 @@ export class Coordinator {
     }
 
     // 3. Atomic conservative quota reservation (fails closed, NO fallback, NO paid upgrade)
-    const sysPrompt = buildSystemPrompt(task.role);
+    const sysPrompt = buildSystemPrompt(decision.effectiveRole);
     const estInput = estimateTokens(sysPrompt + "\n" + task.prompt);
     const estTotal = estInput + QUOTA_LIMITS.maxOutputTokens;
     const day = utcDayKey();
@@ -202,10 +203,13 @@ export class Coordinator {
     const actualTotal = (gen.inputTokens || 0) + (gen.outputTokens || 0);
     await this.storage.adjustQuotaTokens(actualTotal - reservation.reservedTokens, day);
 
-    // 5. Extract & validate widget HTML when role is widget (or html fence present)
+    // 5. Extract & validate widget HTML when routed to widget builder
     let artifact = null;
-    let note = `Processed via ${gen.provider} (${gen.model}) in ${gen.latencyMs}ms · ${actualTotal} tokens.`;
-    const maybeHtml = task.role === "widget" ? extractWidgetHtml(gen.text) : null;
+    const routePrefix = decision.autoRouted
+      ? `Routed by Coordinator → ${decision.effectiveRole}. `
+      : "";
+    let note = `${routePrefix}Processed via ${gen.provider} (${gen.model}) in ${gen.latencyMs}ms · ${actualTotal} tokens.`;
+    const maybeHtml = decision.route === "widget" ? extractWidgetHtml(gen.text) : null;
 
     if (maybeHtml) {
       const validation = validateWidgetHtml(maybeHtml);
@@ -222,13 +226,21 @@ export class Coordinator {
           created_at: new Date().toISOString(),
         };
         await this.storage.createArtifact(artifact);
+        if (decision.autoRouted) {
+          await this.storage.addActivity({
+            id: makeId("act"),
+            message: `Coordinator routed task to widget builder: ${task.title}`,
+            kind: "routing",
+            created_at: new Date().toISOString(),
+          });
+        }
         note += validation.warning_count
           ? ` Saved widget with ${validation.warning_count} static warning(s).`
           : " Saved sandboxed widget cleanly.";
       } else {
         note += ` Widget HTML rejected: ${validation.error}`;
       }
-    } else if (task.role === "widget") {
+    } else if (decision.route === "widget") {
       artifact = {
         id: makeId("artifact"),
         task_id: task.id,
@@ -258,7 +270,7 @@ export class Coordinator {
       created_at: new Date().toISOString(),
     });
     const quota = buildQuotaStatus(await this.storage.getQuotaRow(day));
-    return { task: updated, artifact, quota };
+    return { task: updated, artifact, route: { name: decision.route, effective_role: decision.effectiveRole, auto_routed: decision.autoRouted, reason: decision.reason }, quota };
   }
 
   async listActivity() {
