@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101511">
+  <meta name="description" content="A local-first personal AI command center.">
+  <title>Personal AI Hub</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="Personal AI Hub home">
+        <span class="brand-mark">✳</span><span>PERSONAL AI HUB<small>YOUR PRIVATE WORKSPACE</small></span>
+      </a>
+      <div class="side-label">WORKSPACE</div>
+      <button class="nav-item active" data-view="overview"><span>◫</span> Overview</button>
+      <button class="nav-item" data-view="tasks"><span>☷</span> Tasks <span class="nav-count" id="task-count">0</span></button>
+      <button class="nav-item" data-view="widgets"><span>◩</span> Widgets <span class="nav-count" id="widget-count">0</span></button>
+      <button class="nav-item" data-view="agents"><span>◈</span> Agent roles</button>
+      <button class="nav-item" data-view="activity"><span>↗</span> Activity</button>
+      <div class="side-label integrations-label">SYSTEM</div>
+      <button class="nav-item" data-view="connections"><span>⌘</span> Connections</button>
+      <button class="nav-item" data-view="architecture"><span>⌗</span> Architecture</button>
+      <div class="sidebar-bottom">
+        <div class="local-indicator"><i></i><span><b>Local coordinator</b><small>Checking connection</small></span></div>
+        <div class="version">PERSONAL AI HUB <span>v0.5.0-staging</span></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><div class="eyebrow">PERSONAL COMMAND CENTER</div><div class="page-title" id="page-title">Overview</div></div>
+        <div class="top-actions"><span class="prototype-pill"><i></i> LOCAL MODE</span><div class="avatar">E</div></div>
+      <div class="staging-actions"><span class="staging-pill" id="staging-quota-pill" title="Daily Free-tier inference quota">Quota: checking…</span><form method="POST" action="/auth/logout" class="logout-form"><button type="submit" class="ghost-btn small-btn">Sign out</button></form></div></header>
+
+      <section class="view active" id="view-overview">
+        <div class="welcome">
+          <div><div class="eyebrow">YOUR SPACE. YOUR RULES.</div><h1>Good to have you here.</h1><p>Private Cloudflare Workers Free staging sandbox. Capture tasks, run them manually via Cloudflare Workers AI (off-device Free tier, strict daily quota, no paid fallback), use exact arithmetic, and preview widgets in an isolated sandbox.</p></div>
+          <div class="orbit" aria-hidden="true"><div class="orbit-core">✳</div><span class="orbit-dot dot-a"></span><span class="orbit-dot dot-b"></span><span class="orbit-dot dot-c"></span></div>
+        </div>
+        <div class="stat-grid">
+          <article class="stat-card"><div class="stat-label">OPEN TASKS</div><div class="stat-value" id="open-stat">0</div><div class="stat-foot">Stored on this device</div></article>
+          <article class="stat-card"><div class="stat-label">AGENT ROLES</div><div class="stat-value">6</div><div class="stat-foot" id="roles-stat-foot">Prompt profiles</div></article>
+          <article class="stat-card"><div class="stat-label">CLOUDFLARE AI</div><div class="stat-value status-text" id="provider-stat">Checking</div><div class="stat-foot" id="provider-stat-foot">Free tier · no fallback</div></article>
+          <article class="stat-card"><div class="stat-label">COORDINATOR</div><div class="stat-value status-text">Offline</div><div class="stat-foot">Awaiting local service</div></article>
+        </div>
+        <div class="section-heading"><div><div class="eyebrow">GET THINGS MOVING</div><h2>New task</h2></div><span class="subtle">Saved to the local coordinator · runs only when you click Run</span></div>
+        <form class="task-composer multiline-composer" id="task-form">
+          <div class="composer-main">
+            <div class="composer-icon">✳</div>
+            <textarea id="task-input" rows="3" maxlength="8000" placeholder="Paste a prompt, notes, or write = 128 * 64 + 19 for exact arithmetic..." autocomplete="off" required></textarea>
+          </div>
+          <div class="composer-controls">
+            <span class="char-count" id="task-char-count">0 / 8,000</span>
+            <div class="composer-right">
+              <select id="task-role" class="role-select" aria-label="Agent role">
+                <option value="coordinator">Coordinator</option>
+                <option value="research">Research</option>
+                <option value="development">Development</option>
+                <option value="review">Review &amp; security</option>
+                <option value="dashboard">Dashboard</option>
+                <option value="widget">Widget builder</option>
+              </select>
+              <button type="submit">Add task <span>↗</span></button>
+            </div>
+          </div>
+        </form>
+        <div class="content-grid">
+          <section class="panel"><div class="panel-head"><div><div class="eyebrow">YOUR QUEUE</div><h2>Recent tasks</h2></div><button class="text-button" data-view="tasks">View all ↗</button></div><div id="recent-tasks" class="task-list empty-state">No tasks yet. Add one above to get started.</div></section>
+          <section class="panel">
+            <div class="panel-head"><div><div class="eyebrow">SYSTEM STATUS</div><h2>At a glance</h2></div><span class="status-dot"></span></div>
+            <div class="system-row"><span>Local coordinator</span><b class="muted" id="coordinator-status">Checking...</b></div>
+            <div class="system-row"><span>Persistent memory</span><b class="good" id="memory-status">Local Cloudflare D1</b></div>
+            <div class="system-row"><span>Cloudflare Workers AI</span><b class="muted" id="ollama-glance-status">Checking...</b></div>
+            <div class="system-row"><span>Active model</span><b class="muted" id="ollama-glance-model">None selected</b></div>
+            <div class="system-row"><span>Paid external APIs</span><b class="muted">None configured</b></div>
+          </section>
+        </div>
+        <section class="panel calc-panel">
+          <div class="panel-head">
+            <div><div class="eyebrow">DETERMINISTIC TOOL · NO LLM</div><h2>Quick calculator</h2></div>
+            <span class="subtle">Bounded AST arithmetic (no <code>eval</code>)</span>
+          </div>
+          <form id="calc-form" class="calc-form">
+            <input id="calc-input" type="text" maxlength="200" placeholder="e.g. (128 * 64) + 19 or 25000 / 64" autocomplete="off" required>
+            <button type="submit" class="btn-primary">Calculate</button>
+          </form>
+          <div id="calc-result" class="calc-result" aria-live="polite"></div>
+          <p class="calc-note">Supports <code>+ - * / // % ^</code> and parentheses (max 200 chars, exact decimal math). Does <b>not</b> parse natural-language word problems—prefix a task with <code>=</code> or <code>calc:</code> to run it here instead of Ollama.</p>
+        </section>
+        <div class="notice"><span>ⓘ</span><p><b>Private staging · Cloudflare Workers AI Free tier.</b> Prompts you explicitly run are processed off-device by Cloudflare Workers AI (<code>@cf/qwen/qwen2.5-coder-32b-instruct</code>) with a conservative daily quota in D1 and <b>no paid fallback</b>. Exact arithmetic runs in-Worker (0 AI tokens).</p></div>
+      </section>
+
+      <section class="view" id="view-tasks">
+        <div class="section-heading"><div><div class="eyebrow">WORK QUEUE</div><h1>Tasks</h1><p class="section-desc">Capture work for the coordinator, then click <b>Run</b> to execute manually with your configured Ollama model. Outputs and errors persist in Cloudflare D1.</p></div></div>
+        <form class="task-composer multiline-composer" id="task-form-secondary">
+          <div class="composer-main">
+            <div class="composer-icon">✳</div>
+            <textarea id="task-input-secondary" rows="3" maxlength="8000" placeholder="Add a task or paste up to 8,000 characters..." autocomplete="off" required></textarea>
+          </div>
+          <div class="composer-controls">
+            <span class="char-count" id="task-char-count-secondary">0 / 8,000</span>
+            <div class="composer-right">
+              <select id="task-role-secondary" class="role-select" aria-label="Agent role">
+                <option value="coordinator">Coordinator</option>
+                <option value="research">Research</option>
+                <option value="development">Development</option>
+                <option value="review">Review &amp; security</option>
+                <option value="dashboard">Dashboard</option>
+                <option value="widget">Widget builder</option>
+              </select>
+              <button type="submit">Add task <span>↗</span></button>
+            </div>
+          </div>
+        </form>
+        <div class="panel"><div class="panel-head"><h2>All tasks</h2><span class="subtle" id="task-total">0 tasks</span></div><div id="all-tasks" class="task-list empty-state">No tasks yet.</div></div>
+      </section>
+
+
+      <section class="view" id="view-widgets">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">ISOLATED DISPLAY ARTIFACTS</div>
+            <h1>Widgets</h1>
+            <p class="section-desc">Interactive HTML/CSS/JS widgets stored in Cloudflare D1 and previewed inside an opaque-origin sandboxed iframe with network, backend, and storage blocked. Nothing auto-runs until you click <b>Preview</b>.</p>
+          </div>
+          <button type="button" class="btn-secondary" id="refresh-widgets-btn">Refresh</button>
+        </div>
+
+        <div class="widgets-layout">
+          <section class="panel widget-list-panel">
+            <div class="panel-head">
+              <div><div class="eyebrow">SAVED WIDGETS</div><h2>Library</h2></div>
+              <span class="subtle" id="widget-total">0 widgets</span>
+            </div>
+            <div id="widget-list" class="widget-list empty-state">No saved widgets yet.</div>
+
+            <details class="manual-widget-details">
+              <summary>Paste widget HTML manually</summary>
+              <form id="manual-widget-form" class="manual-widget-form">
+                <div class="field">
+                  <label for="manual-widget-title">Widget title</label>
+                  <input id="manual-widget-title" type="text" maxlength="160" placeholder="e.g. Pomodoro timer" required>
+                </div>
+                <div class="field">
+                  <label for="manual-widget-html">Self-contained HTML / CSS / JS (max 128 KB)</label>
+                  <textarea id="manual-widget-html" rows="6" placeholder="<!doctype html>..." required></textarea>
+                </div>
+                <div class="manual-widget-actions">
+                  <button type="submit" class="btn-primary">Validate &amp; save</button>
+                  <span class="subtle" id="manual-widget-msg"></span>
+                </div>
+              </form>
+            </details>
+          </section>
+
+          <section class="panel widget-stage-panel">
+            <div class="panel-head">
+              <div>
+                <div class="eyebrow">SANDBOXED PREVIEW</div>
+                <h2 id="preview-title">Select a widget to preview</h2>
+              </div>
+              <div class="preview-toolbar">
+                <button type="button" class="btn-primary" id="preview-run-btn" disabled>Preview</button>
+                <button type="button" class="btn-secondary" id="preview-stop-btn" disabled>Stop / Clear</button>
+                <button type="button" class="btn-secondary" id="preview-source-btn" disabled>View source</button>
+              </div>
+            </div>
+
+            <div class="preview-meta" id="preview-meta">
+              <span class="role-pill">sandbox="allow-scripts"</span>
+              <span class="role-pill">no allow-same-origin</span>
+              <span class="role-pill">connect-src 'none'</span>
+            </div>
+
+            <div id="preview-warnings" class="preview-warnings" hidden></div>
+
+            <div id="preview-stage" class="preview-stage">
+              <div class="preview-placeholder" id="preview-placeholder">
+                <div class="preview-placeholder-icon">◩</div>
+                <p>No widget is running.</p>
+                <small>Pick a widget from the library and click <b>Preview</b> to load it in an isolated opaque-origin sandbox.</small>
+              </div>
+            </div>
+
+            <pre id="preview-source" class="preview-source" hidden><code id="preview-source-code"></code></pre>
+
+            <div class="notice widget-limit-notice">
+              <span>ⓘ</span>
+              <p><b>Isolation &amp; limits.</b> Generated HTML/JS runs with no backend API, cookie, storage, file, or network privileges. <b>Honest caveat:</b> an iframe sandbox cannot guarantee stopping an infinite JavaScript CPU loop or browser tab hang—click <b>Stop / Clear</b> (or close the tab) if a widget freezes. Static checks are warnings only, not a guarantee of safety or correctness.</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="view" id="view-agents">
+        <div class="eyebrow">SPECIALIST WORKFLOWS</div>
+        <h1>Agent roles</h1>
+        <p class="section-desc">Each role selects a focused local system prompt for your Ollama model. None of these roles have shell access, live web browsing, or external action permissions.</p>
+        <div class="agent-grid">
+          <article class="agent-card"><div class="agent-icon">✳</div><div class="agent-name">Coordinator</div><span class="role-tag primary">DEFAULT ROLE</span><p>Breaks down requests into clear steps, surfaces missing context, and keeps answers structured and honest.</p><div class="agent-state" data-role-state>○ Checking Ollama</div></article>
+          <article class="agent-card"><div class="agent-icon">⌕</div><div class="agent-name">Research</div><span class="role-tag">PROMPT ROLE</span><p>Organizes known context, separates facts from assumptions, and lists what needs current-source verification.</p><div class="agent-state" data-role-state>○ Checking Ollama</div></article>
+          <article class="agent-card"><div class="agent-icon">⌘</div><div class="agent-name">Development</div><span class="role-tag">PROMPT ROLE</span><p>Plans changes, drafts focused code snippets, and suggests tests without touching your files or shell.</p><div class="agent-state" data-role-state>○ Checking Ollama</div></article>
+          <article class="agent-card"><div class="agent-icon">◉</div><div class="agent-name">Review &amp; security</div><span class="role-tag">PROMPT ROLE</span><p>Flags correctness issues, edge cases, privacy/security risks, and steps needing human approval.</p><div class="agent-state" data-role-state>○ Checking Ollama</div></article>
+          <article class="agent-card"><div class="agent-icon">▦</div><div class="agent-name">Dashboard</div><span class="role-tag">PROMPT ROLE</span><p>Suggests crisp UI copy, component layout, and summaries for your personal workspace.</p><div class="agent-state" data-role-state>○ Checking Ollama</div></article>
+          <article class="agent-card"><div class="agent-icon">◩</div><div class="agent-name">Widget builder</div><span class="role-tag primary">WIDGET ROLE</span><p>Asks your local model for one self-contained HTML/CSS/JS widget, validates it, and saves it for sandboxed preview.</p><div class="agent-state" data-role-state>○ Checking Ollama</div></article>
+        </div>
+      </section>
+
+      <section class="view" id="view-activity">
+        <div class="eyebrow">AUDIT TRAIL</div>
+        <h1>Activity</h1>
+        <p class="section-desc">A local Cloudflare D1 record of task intake, manual runs, failures, and provider settings changes.</p>
+        <div class="panel"><div class="panel-head"><h2>Recent activity</h2><button class="text-button" id="clear-activity">Clear log</button></div><div id="activity-list" class="activity-list"></div></div>
+      </section>
+
+      <section class="view" id="view-connections">
+        <div class="eyebrow">PROVIDER ADAPTERS</div>
+        <h1>Connections</h1>
+        <p class="section-desc">Local Ollama is the default free runtime. No API keys or paid subscriptions are required.</p>
+
+        <div class="panel provider-panel">
+          <div class="panel-head">
+            <div class="provider-head-left">
+              <div class="provider-logo ollama">🦙</div>
+              <div>
+                <h2>Cloudflare Workers AI (Free tier staging)</h2>
+                <span class="subtle">Loopback-only HTTP runtime · free, private, no API key</span>
+              </div>
+            </div>
+            <span class="connection-status" id="ollama-badge">CHECKING</span>
+          </div>
+          <p class="provider-message" id="ollama-message">Checking local coordinator and Ollama status...</p>
+          <form id="ollama-settings-form" class="provider-form">
+            <div class="field">
+              <label for="ollama-url-input">Loopback Base URL</label>
+              <input id="ollama-url-input" type="url" value="http://127.0.0.1:11434" placeholder="http://127.0.0.1:11434" required>
+            </div>
+            <div class="field">
+              <label for="ollama-model-input">Model tag</label>
+              <input id="ollama-model-input" type="text" list="ollama-models-list" placeholder="e.g. llama3.2:3b">
+              <datalist id="ollama-models-list"></datalist>
+            </div>
+            <div class="field">
+              <label for="default-role-select">Default role</label>
+              <select id="default-role-select">
+                <option value="coordinator">Coordinator</option>
+                <option value="research">Research</option>
+                <option value="development">Development</option>
+                <option value="review">Review &amp; security</option>
+                <option value="dashboard">Dashboard</option>
+                <option value="widget">Widget builder</option>
+              </select>
+            </div>
+            <div class="provider-actions">
+              <button type="submit" class="btn-primary">Save &amp; test</button>
+              <button type="button" class="btn-secondary" id="ollama-refresh-btn">Refresh status</button>
+              <span class="subtle" id="ollama-models-count"></span>
+            </div>
+          </form>
+        </div>
+
+        <div class="connection-list">
+          <article class="connection-card"><div class="provider-logo">O</div><div class="connection-info"><b>OpenAI</b><small>Optional future provider adapter. Not connected.</small></div><span class="connection-status">NOT CONNECTED</span></article>
+          <article class="connection-card"><div class="provider-logo gemini">✦</div><div class="connection-info"><b>Google Gemini</b><small>Optional future provider adapter. Not connected.</small></div><span class="connection-status">NOT CONNECTED</span></article>
+          <article class="connection-card"><div class="provider-logo sones">S</div><div class="connection-info"><b>Unsloth / OpenAI-compatible</b><small>Optional future adapter (Unsloth Studio exposes an authenticated local API).</small></div><span class="connection-status">NOT CONNECTED</span></article>
+        </div>
+        <div class="notice"><span>⌑</span><p>Loopback protection is enforced on the backend: only <code>127.0.0.1</code>, <code>localhost</code>, or <code>[::1]</code> Ollama URLs are accepted. Pick an Ollama model sized for your Mac’s chip and RAM (avoid pulling huge models until you check available memory).</p></div>
+      </section>
+
+      <section class="view" id="view-architecture">
+        <div class="eyebrow">SYSTEM BLUEPRINT</div>
+        <h1>Architecture</h1>
+        <p class="section-desc">A local-first coordinator with Cloudflare D1 persistence, role-based prompt profiles, and manual execution via local Ollama.</p>
+        <div class="architecture">
+          <div class="arch-node head-node"><span>✳</span><div><b>Local coordinator</b><small>FastAPI · Cloudflare D1 · Memory FTS · Manual Runs</small></div><em>CORE</em></div>
+          <div class="arch-lines"><i></i><i></i><i></i></div>
+          <div class="arch-grid">
+            <div class="arch-node"><b>Local storage</b><small>Tasks · Outputs · Artifacts · Activity</small></div>
+            <div class="arch-node"><b>Provider adapter</b><small>Workers AI Free (@cf/qwen/qwen2.5-coder-32b-instruct)</small></div>
+            <div class="arch-node"><b>Prompt roles</b><small>Coordinator · Research · Dev · Review · UI</small></div>
+          </div>
+          <p class="arch-foot">Future optional adapters (OpenAI-compatible / Unsloth Studio / cloud APIs) can plug into the same coordinator interface.</p>
+        </div>
+        <div class="panel principles"><h2>Non-negotiable boundaries</h2><ul><li>Tasks execute only when you manually click Run.</li><li>No shell execution, file writes outside Cloudflare D1, or autonomous external actions.</li>
+<li>Generated HTML/JS widgets run only on explicit Preview inside an opaque-origin iframe sandbox (no backend, file, or network access; CPU runaway is not guaranteed stopped).</li><li>Ollama URLs are restricted to loopback addresses.</li><li>No secrets or paid API keys are stored in frontend code or repository files.</li><li>Honest error states are saved and displayed whenever Ollama is offline or a model is missing.</li></ul></div>
+      </section>
+      <footer>PERSONAL AI HUB <span>v0.5.0-staging · Private Cloudflare Workers Free + D1 + Workers AI</span></footer>
+    </main>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>
