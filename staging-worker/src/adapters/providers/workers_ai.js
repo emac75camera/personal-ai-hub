@@ -18,6 +18,12 @@ export class WorkersAIProvider {
     if (!this.isConfigured()) {
       return {
         connected: false,
+        reachable: false,
+        model_ready: false,
+        configured_model: this.defaultModel,
+        models: [],
+        base_url: "cloudflare-workers-ai-free",
+        error: "Workers AI binding not configured.",
         provider: this.name,
         model: this.defaultModel,
         note: "Workers AI binding not configured.",
@@ -27,6 +33,12 @@ export class WorkersAIProvider {
     }
     return {
       connected: true,
+      reachable: true,
+      model_ready: true,
+      configured_model: this.defaultModel,
+      models: [this.defaultModel],
+      base_url: "cloudflare-workers-ai-free",
+      error: null,
       provider: this.name,
       model: this.defaultModel,
       note: "Cloudflare Workers AI Free tier ready (explicit off-device processing; no fallback, no paid upgrade).",
