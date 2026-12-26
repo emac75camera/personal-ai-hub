@@ -33,6 +33,7 @@ export class Coordinator {
     const quotaRow = await this.storage.getQuotaRow(utcDayKey());
     const quota = buildQuotaStatus(quotaRow);
     return {
+      ok: true,
       status: "ok",
       version: this.appVersion,
       mode: "private-staging-cloudflare-free",
